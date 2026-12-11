@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YarnAPI Search & Color Matcher</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2933;
+      --muted: #52606d;
+      --border: #d9e2ec;
+      --accent: #3b4d61;
+      --accent-hover: #243b53;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1440px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+    select, input[type="text"] {
+      height: 38px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    .hex-row { display: flex; gap: 8px; align-items: center; }
+    input[type="color"] {
+      width: 42px;
+      height: 38px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .actions {
+      margin-top: 16px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button {
+      height: 38px;
+      padding: 0 18px;
+      border-radius: 6px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    button.secondary:hover { background: #f0f4f8; }
+    .status { font-size: 0.9rem; color: var(--muted); margin-left: auto; }
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      white-space: nowrap;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    th {
+      background: #f0f4f8;
+      font-weight: 700;
+      color: #243b53;
+      position: sticky;
+      top: 0;
+    }
+    tr:hover td { background: #fafbfd; }
+    .swatch-cell { display: flex; align-items: center; gap: 8px; }
+    .hex-square {
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      border: 1px solid rgba(0, 0, 0, 0.22);
+      flex: 0 0 22px;
+      display: inline-block;
+    }
+    .empty { padding: 28px; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>YarnAPI Search</h1>
+    <p class="subtitle">Filter colorways by yarn specs or match closest hex colors via CIELAB Delta E.</p>
+
+    <form id="search-form" class="panel">
+      <div class="form-grid">
+        <div class="field">
+          <label for="brand">Brand</label>
+          <select id="brand" name="brand"><option value="">All Brands</option></select>
+        </div>
+        <div class="field">
+          <label for="weight">Yarn Weight</label>
+          <select id="weight" name="weight"><option value="">All Weights</option></select>
+        </div>
+        <div class="field">
+          <label for="fiber">Fiber Content</label>
+          <select id="fiber" name="fiber"><option value="">All Fibers</option></select>
+        </div>
+        <div class="field">
+          <label for="brand_color_name">Brand Color Name</label>
+          <input type="text" id="brand_color_name" name="brand_color_name" placeholder="e.g. Aniversario, Ecru" />
+        </div>
+        <div class="field">
+          <label for="color_desc">Color Description</label>
+          <input type="text" id="color_desc" name="color_desc" placeholder="e.g. Reddish Purple, Tan" />
+        </div>
+        <div class="field">
+          <label for="color_family">Color Family</label>
+          <select id="color_family" name="color_family"><option value="">All Color Families</option></select>
+        </div>
+        <div class="field">
+          <label for="tag">Color Tag</label>
+          <select id="tag" name="tag"><option value="">All Color Tags</option></select>
+        </div>
+        <div class="field">
+          <label for="hex">Hex Color (Delta E)</label>
+          <div class="hex-row">
+            <input type="color" id="hex_picker" value="#8e5b7e" title="Pick color" />
+            <input type="text" id="hex" name="hex" placeholder="#8E5B7E" />
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit">Search Yarns</button>
+        <button type="button" id="reset-btn" class="secondary">Reset Filters</button>
+        <span id="status-text" class="status">Loading lookups...</span>
+      </div>
+    </form>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Swatch & Hex</th>
+            <th>Delta E</th>
+            <th>SKU</th>
+            <th>Brand</th>
+            <th>Product Name</th>
+            <th>Brand Color Name</th>
+            <th>Color Code</th>
+            <th>Price</th>
+            <th>Yarn Weight</th>
+            <th>US Crochet Hook</th>
+            <th>UK Crochet Hook</th>
+            <th>Crochet Gauge</th>
+            <th>US Knit Needle</th>
+            <th>UK Knit Needle</th>
+            <th>Knit Gauge</th>
+            <th>Care Instructions</th>
+            <th>Net Weight</th>
+            <th>Length</th>
+          </tr>
+        </thead>
+        <tbody id="results-body">
+          <tr><td colspan="18" class="empty">Run a search or load results...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("search-form");
+    const resultsBody = document.getElementById("results-body");
+    const statusText = document.getElementById("status-text");
+    const hexInput = document.getElementById("hex");
+    const hexPicker = document.getElementById("hex_picker");
+
+    hexPicker.addEventListener("input", () => {
+      hexInput.value = hexPicker.value.toUpperCase();
+    });
+
+    function populateSelect(id, items, formatter = (x) => ({ value: x, label: x })) {
+      const el = document.getElementById(id);
+      items.forEach((item) => {
+        const { value, label } = formatter(item);
+        const opt = document.createElement("option");
+        opt.value = value;
+        opt.textContent = label;
+        el.appendChild(opt);
+      });
+    }
+
+    async function loadLookups() {
+      try {
+        const res = await fetch("/lookups");
+        if (!res.ok) throw new Error("Failed to load lookups");
+        const data = await res.json();
+        populateSelect("brand", data.brands || []);
+        populateSelect("weight", data.weights || [], (w) => ({
+          value: String(w.number),
+          label: `${w.number} - ${w.name}`,
+        }));
+        populateSelect("fiber", data.fibers || []);
+        populateSelect("color_family", data.color_families || []);
+        populateSelect("tag", data.color_tags || []);
+        statusText.textContent = "Ready";
+      } catch (err) {
+        statusText.textContent = "Could not load /lookups";
+      }
+    }
+
+    function fmtPrice(line) {
+      if (line.msrp === null || line.msrp === undefined) return "-";
+      return line.currency ? `${line.currency} ${Number(line.msrp).toFixed(2)}` : Number(line.msrp).toFixed(2);
+    }
+
+    function fmtWeight(line) {
+      if (line.weight_number && line.weight_name) return `${line.weight_number} (${line.weight_name})`;
+      return line.weight_name || (line.weight_number ? String(line.weight_number) : "-");
+    }
+
+    function fmtNetWeight(line) {
+      if (!line.net_weight_amount) return "-";
+      return `${line.net_weight_amount} ${line.net_weight_unit || ""}`.trim();
+    }
+
+    function fmtLength(line) {
+      const parts = [];
+      if (line.yards_length) parts.push(`${line.yards_length} yds`);
+      if (line.meters_length) parts.push(`${line.meters_length} m`);
+      return parts.length ? parts.join(" / ") : "-";
+    }
+
+    function esc(val) {
+      if (val === null || val === undefined || val === "") return "-";
+      return String(val)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function renderRows(results) {
+      if (!results.length) {
+        resultsBody.innerHTML = `<tr><td colspan="18" class="empty">No matching yarns found.</td></tr>`;
+        return;
+      }
+
+      resultsBody.innerHTML = results.map((cw) => {
+        const line = cw.yarn_line || {};
+        const hex = cw.hex_color ? cw.hex_color.trim() : "";
+        const validHex = /^#?[0-9A-Fa-f]{6}$/.test(hex)
+          ? (hex.startsWith("#") ? hex : `#${hex}`)
+          : null;
+
+        const swatchHtml = validHex
+          ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex.toUpperCase())}</span></span>`
+          : "-";
+
+        return `
+          <tr>
+            <td>${swatchHtml}</td>
+            <td>${cw.delta_e !== null && cw.delta_e !== undefined ? cw.delta_e : "-"}</td>
+            <td>${esc(cw.sku)}</td>
+            <td>${esc(line.brand)}</td>
+            <td>${esc(line.product_name)}</td>
+            <td>${esc(cw.brand_color_name)}</td>
+            <td>${esc(cw.brand_color_code)}</td>
+            <td>${esc(fmtPrice(line))}</td>
+            <td>${esc(fmtWeight(line))}</td>
+            <td>${esc(line.us_crochet_hook)}</td>
+            <td>${esc(line.uk_crochet_hook)}</td>
+            <td>${esc(line.crochet_gauge)}</td>
+            <td>${esc(line.us_knitting_needle)}</td>
+            <td>${esc(line.uk_knitting_needle)}</td>
+            <td>${esc(line.knit_gauge)}</td>
+            <td>${esc(line.care_instructions)}</td>
+            <td>${esc(fmtNetWeight(line))}</td>
+            <td>${esc(fmtLength(line))}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function runSearch(e) {
+      if (e) e.preventDefault();
+      statusText.textContent = "Searching...";
+
+      const params = new URLSearchParams();
+      for (const [key, val] of new FormData(form).entries()) {
+        const trimmed = val.trim();
+        if (trimmed) params.append(key, trimmed);
+      }
+      params.set("limit", "100");
+
+      try {
+        const res = await fetch(`/yarns/search?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Search failed");
+        }
+        renderRows(data.results || []);
+        statusText.textContent = `Showing ${data.results.length} of ${data.total} match(es)`;
+      } catch (err) {
+        resultsBody.innerHTML = `<tr><td colspan="18" class="empty">Error: ${esc(err.message)}</td></tr>`;
+        statusText.textContent = "Search error";
+      }
+    }
+
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      form.reset();
+      runSearch();
+    });
+
+    form.addEventListener("submit", runSearch);
+
+    (async () => {
+      await loadLookups();
+      await runSearch();
+    })();
+  </script>
+</body>
+</html>

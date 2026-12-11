@@ -1,0 +1,21 @@
+[project]
+name = "yarnapi"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "ashme5280", email = "ashme5280@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "openpyxl>=3.1.5",
+    "psycopg[binary]>=3.3.10",
+    "sqlalchemy>=2.1.10",
+]
+
+[project.scripts]
+yarnapi = "yarnapi:main"
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"
