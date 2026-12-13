@@ -6,13 +6,31 @@
   <title>YarnAPI Search & Color Matcher</title>
   <style>
     :root {
-      --bg: #f6f7f9;
+      --bg: #f5f6f8;
       --card: #ffffff;
-      --text: #1f2933;
-      --muted: #52606d;
-      --border: #d9e2ec;
-      --accent: #3b4d61;
-      --accent-hover: #243b53;
+      --surface-subtle: #faf9fb;
+      --completed-bg: #f0edf3;
+      --text: #222026;
+      --muted: #5c5866;
+      --border: #e3e4e9;
+      --accent: #7c6992;
+      --accent-hover: #65537b;
+      --accent-pink: #d97b93;
+      --accent-gold: #c49a5a;
+    }
+    .admin-auth-btn {
+      padding: 0.35rem 0.7rem;
+      font-size: 0.85rem;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .admin-auth-btn.is-signed-in {
+      border-color: #16a34a;
+      font-weight: 600;
     }
     * { box-sizing: border-box; }
     body {
@@ -23,7 +41,7 @@
       padding: 24px;
     }
     .container { max-width: 1440px; margin: 0 auto; }
-    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; color: var(--text); }
     .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
     .panel {
       background: var(--card);
@@ -31,7 +49,7 @@
       border-radius: 10px;
       padding: 20px;
       margin-bottom: 20px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
     }
     .form-grid {
       display: grid;
@@ -45,18 +63,99 @@
       padding: 0 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
-      background: #fff;
+      background: var(--card);
       color: var(--text);
       font-size: 0.92rem;
     }
+    select:focus, input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(124, 105, 146, 0.15);
+    }
+    .hex-field { position: relative; }
     .hex-row { display: flex; gap: 8px; align-items: center; }
+    .hex-swatch-btn {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 6px;
+      border: 1px solid rgba(34, 32, 38, 0.22);
+      flex: 0 0 38px;
+      cursor: pointer;
+    }
+    .palette-popover {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 30;
+      width: 280px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 0 10px 25px rgba(34, 32, 38, 0.14);
+    }
+    .palette-popover.open { display: block; }
+    .palette-section-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+    .palette-section-title:not(:first-child) { margin-top: 12px; }
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+    .palette-chip {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 5px;
+      border: 1px solid rgba(34, 32, 38, 0.18);
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.12s ease;
+    }
+    .palette-chip:hover {
+      transform: scale(1.08);
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .palette-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .palette-custom-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .palette-clear-btn {
+      height: 28px;
+      padding: 0 10px;
+      font-size: 0.78rem;
+      border-radius: 5px;
+    }
     input[type="color"] {
       width: 42px;
       height: 38px;
       padding: 2px;
       border: 1px solid var(--border);
       border-radius: 6px;
-      background: #fff;
+      background: var(--card);
       cursor: pointer;
     }
     .actions {
@@ -72,23 +171,31 @@
       border-radius: 6px;
       border: 1px solid var(--accent);
       background: var(--accent);
-      color: #fff;
+      color: #ffffff;
       font-weight: 600;
       cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
     }
-    button:hover { background: var(--accent-hover); }
+    button:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
     button.secondary {
-      background: #fff;
+      background: var(--surface-subtle);
       color: var(--text);
       border-color: var(--border);
     }
-    button.secondary:hover { background: #f0f4f8; }
+    button.secondary:hover {
+      background: var(--completed-bg);
+      border-color: #cfc8d8;
+    }
     .status { font-size: 0.9rem; color: var(--muted); margin-left: auto; }
     .table-wrap {
       overflow-x: auto;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
     }
     table {
       width: 100%;
@@ -103,29 +210,95 @@
       vertical-align: middle;
     }
     th {
-      background: #f0f4f8;
+      background: var(--surface-subtle);
       font-weight: 700;
-      color: #243b53;
+      color: var(--text);
       position: sticky;
       top: 0;
     }
-    tr:hover td { background: #fafbfd; }
+    tr:hover td { background: var(--surface-subtle); }
     .swatch-cell { display: flex; align-items: center; gap: 8px; }
     .hex-square {
       width: 22px;
       height: 22px;
       border-radius: 4px;
-      border: 1px solid rgba(0, 0, 0, 0.22);
+      border: 1px solid rgba(34, 32, 38, 0.2);
       flex: 0 0 22px;
       display: inline-block;
     }
     .empty { padding: 28px; text-align: center; color: var(--muted); }
+
+    /* Admin edit modal & controls */
+    .admin-edit-btn {
+      height: 28px;
+      padding: 0 10px;
+      font-size: 0.8rem;
+      border-radius: 5px;
+    }
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(34, 32, 38, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-card {
+      background: var(--card);
+      color: var(--text);
+      width: min(480px, 92vw);
+      padding: 20px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(34, 32, 38, 0.25);
+    }
+    .tag-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 14px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      border-radius: 999px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .tag-pill input:checked + span {
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>YarnAPI Search</h1>
-    <p class="subtitle">Filter colorways by yarn specs or match closest hex colors via CIELAB Delta E.</p>
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+      <div>
+        <h1>YarnAPI Search</h1>
+        <p class="subtitle">Filter colorways by yarn specs or match closest hex colors via CIELAB Delta E.</p>
+      </div>
+      <button id="adminAuthBtn" type="button" class="admin-auth-btn">
+        Admin Sign In
+      </button>
+    </div>
 
     <form id="search-form" class="panel">
       <div class="form-grid">
@@ -157,11 +330,32 @@
           <label for="tag">Color Tag</label>
           <select id="tag" name="tag"><option value="">All Color Tags</option></select>
         </div>
-        <div class="field">
+        <div class="field hex-field" id="hex-field">
           <label for="hex">Hex Color (Delta E)</label>
           <div class="hex-row">
-            <input type="color" id="hex_picker" value="#8e5b7e" title="Pick color" />
-            <input type="text" id="hex" name="hex" placeholder="#8E5B7E" />
+            <button
+              type="button"
+              id="palette-toggle"
+              class="hex-swatch-btn"
+              style="background: #8E5B7E;"
+              title="Open color palette"
+              aria-expanded="false"
+              aria-controls="palette-popover"
+            ></button>
+            <input type="text" id="hex" name="hex" placeholder="#8E5B7E" autocomplete="off" />
+          </div>
+          <div id="palette-popover" class="palette-popover" role="dialog" aria-label="Color Palette">
+            <p class="palette-section-title">Quick Shades</p>
+            <div id="preset-palette" class="palette-grid"></div>
+            <p class="palette-section-title">Catalog Swatches</p>
+            <div id="catalog-palette" class="palette-grid"></div>
+            <div class="palette-footer">
+              <label class="palette-custom-label">
+                <input type="color" id="hex_picker" value="#8e5b7e" style="width:26px;height:26px;padding:0;border:none;" />
+                <span>Custom</span>
+              </label>
+              <button type="button" id="clear-hex-btn" class="secondary palette-clear-btn">Clear Hex</button>
+            </div>
           </div>
         </div>
       </div>
@@ -175,7 +369,7 @@
 
     <div class="table-wrap">
       <table>
-        <thead>
+        <thead id="results-head">
           <tr>
             <th>Swatch & Hex</th>
             <th>Delta E</th>
@@ -204,19 +398,380 @@
     </div>
   </div>
 
+  <div id="adminEditModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+      <h3 id="editModalTitle" style="margin: 0;">Edit Colorway Profile</h3>
+      <p id="editModalSubtitle" style="margin: 4px 0 12px; font-size: 0.9rem; color: var(--muted);"></p>
+
+      <form id="adminEditForm">
+        <input type="hidden" id="editColorwayId" />
+
+        <div class="field" style="margin-bottom: 10px;">
+          <label for="editColorName">Color Name</label>
+          <input type="text" id="editColorName" required />
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+          <label for="editHexPicker" style="margin: 0;">Hex Swatch</label>
+          <input type="color" id="editHexPicker" />
+          <input type="text" id="editHexText" pattern="^#?[0-9A-Fa-f]{6}$" style="width: 115px;" />
+        </div>
+
+        <div>
+          <label style="display: block; margin-bottom: 6px;">Color Tags</label>
+          <div id="editTagPills" class="tag-pills"></div>
+        </div>
+
+        <div class="field" style="margin-bottom: 10px;">
+          <label for="editNewTags">Add New Tags (comma-separated)</label>
+          <input
+            type="text"
+            id="editNewTags"
+            placeholder="e.g. dusty rose, vintage, heather"
+          />
+        </div>
+
+        <div id="editStatusMsg" style="font-size: 0.85rem; color: var(--muted); min-height: 1.2em;"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="cancelEditBtn" class="secondary">Cancel</button>
+          <button type="submit" id="saveEditBtn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
+    const BASE_COLUMN_COUNT = 18;
     const form = document.getElementById("search-form");
+    const resultsHeadRow = document.querySelector("#results-head tr");
     const resultsBody = document.getElementById("results-body");
     const statusText = document.getElementById("status-text");
+    const hexField = document.getElementById("hex-field");
     const hexInput = document.getElementById("hex");
-    const hexPicker = document.getElementById("hex_picker");
+    const searchHexPicker = document.getElementById("hex_picker");
+    const paletteToggle = document.getElementById("palette-toggle");
+    const palettePopover = document.getElementById("palette-popover");
+    const presetPalette = document.getElementById("preset-palette");
+    const catalogPalette = document.getElementById("catalog-palette");
+    const clearHexBtn = document.getElementById("clear-hex-btn");
+    const adminAuthBtn = document.getElementById("adminAuthBtn");
 
-    hexPicker.addEventListener("input", () => {
-      hexInput.value = hexPicker.value.toUpperCase();
+    // Modal-specific controls (distinct names from search hex inputs)
+    const editModal = document.getElementById("adminEditModal");
+    const editForm = document.getElementById("adminEditForm");
+    const editHexPicker = document.getElementById("editHexPicker");
+    const editHexText = document.getElementById("editHexText");
+    const editStatusMsg = document.getElementById("editStatusMsg");
+    const saveEditBtn = document.getElementById("saveEditBtn");
+
+    let isAdminUser = false;
+
+    const PRESET_COLORS = [
+      { name: "Soft White", hex: "#F4F1EA" },
+      { name: "Ecru", hex: "#EAE2D3" },
+      { name: "Sand", hex: "#D6C3A5" },
+      { name: "Charcoal", hex: "#36393F" },
+      { name: "Cherry Red", hex: "#B2182B" },
+      { name: "Coral Pink", hex: "#E57373" },
+      { name: "Flamingo", hex: "#F29BB2" },
+      { name: "Plum / Aniversario", hex: "#8E5B7E" },
+      { name: "Lavender", hex: "#9E8FB2" },
+      { name: "Cobalt Blue", hex: "#2B5B84" },
+      { name: "Slate Blue", hex: "#4B6E8C" },
+      { name: "Cyan", hex: "#2A9D8F" },
+      { name: "Sage Green", hex: "#6B8E7B" },
+      { name: "Mustard / Gold", hex: "#D4A017" },
+    ];
+
+    function totalColumns() {
+      return isAdminUser ? BASE_COLUMN_COUNT + 1 : BASE_COLUMN_COUNT;
+    }
+
+    function syncAdminButton() {
+      if (!adminAuthBtn) return;
+      adminAuthBtn.textContent = isAdminUser ? "Admin: Signed In" : "Admin Sign In";
+      adminAuthBtn.classList.toggle("is-signed-in", isAdminUser);
+    }
+
+    function syncAdminHeaderColumn() {
+      const existingTh = resultsHeadRow.querySelector("th.admin-col");
+      if (isAdminUser && !existingTh) {
+        const th = document.createElement("th");
+        th.className = "admin-col";
+        th.textContent = "Admin";
+        resultsHeadRow.appendChild(th);
+      } else if (!isAdminUser && existingTh) {
+        existingTh.remove();
+      }
+    }
+
+    async function syncAdminSession() {
+      try {
+        const res = await fetch("/api/admin/session", { credentials: "same-origin" });
+        isAdminUser = res.ok ? Boolean((await res.json()).is_admin) : false;
+      } catch (_) {
+        isAdminUser = false;
+      }
+      syncAdminButton();
+      syncAdminHeaderColumn();
+    }
+
+    adminAuthBtn?.addEventListener("click", async () => {
+      if (isAdminUser) {
+        await fetch("/api/admin/logout", {
+          method: "POST",
+          credentials: "same-origin",
+        });
+        isAdminUser = false;
+        syncAdminButton();
+        syncAdminHeaderColumn();
+        await runSearch();
+        return;
+      }
+
+      const passcode = window.prompt("Enter admin passcode:");
+      if (!passcode) return;
+
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ passcode }),
+      });
+
+      if (!res.ok) {
+        window.alert("Invalid admin passcode.");
+        return;
+      }
+
+      await syncAdminSession();
+      await runSearch();
+    });
+
+    function normalizeHex(raw) {
+      if (!raw) return null;
+      const cleaned = raw.trim().replace(/^#/, "");
+      if (!/^[0-9A-Fa-f]{6}$/.test(cleaned)) return null;
+      return `#${cleaned.toUpperCase()}`;
+    }
+
+    function syncHexVisuals(rawHex, closePopover = false) {
+      const valid = normalizeHex(rawHex);
+      if (valid) {
+        paletteToggle.style.background = valid;
+        searchHexPicker.value = valid.toLowerCase();
+      } else {
+        paletteToggle.style.background = "#FFFFFF";
+      }
+      if (closePopover) {
+        palettePopover.classList.remove("open");
+        paletteToggle.setAttribute("aria-expanded", "false");
+      }
+    }
+
+    function renderPaletteGrid(container, swatches) {
+      container.innerHTML = "";
+      if (!swatches.length) {
+        container.innerHTML = `<span style="grid-column: 1 / -1; font-size: 0.78rem; color: var(--muted);">No swatches yet</span>`;
+        return;
+      }
+      swatches.forEach(({ name, hex }) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "palette-chip";
+        btn.style.background = hex;
+        btn.title = `${name} (${hex})`;
+        btn.setAttribute("aria-label", `${name} ${hex}`);
+        btn.addEventListener("click", () => {
+          hexInput.value = hex;
+          syncHexVisuals(hex, true);
+          runSearch();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function updateCatalogPalette(results) {
+      const seen = new Set();
+      const swatches = [];
+      for (const cw of results || []) {
+        const valid = normalizeHex(cw.hex_color);
+        if (valid && !seen.has(valid)) {
+          seen.add(valid);
+          swatches.push({
+            name: cw.brand_color_name || valid,
+            hex: valid,
+          });
+        }
+        if (swatches.length >= 21) break;
+      }
+      renderPaletteGrid(catalogPalette, swatches);
+    }
+
+    renderPaletteGrid(presetPalette, PRESET_COLORS);
+
+    paletteToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = palettePopover.classList.toggle("open");
+      paletteToggle.setAttribute("aria-expanded", String(isOpen));
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!hexField.contains(e.target)) {
+        palettePopover.classList.remove("open");
+        paletteToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    searchHexPicker.addEventListener("input", () => {
+      const upper = searchHexPicker.value.toUpperCase();
+      hexInput.value = upper;
+      syncHexVisuals(upper, false);
+    });
+
+    hexInput.addEventListener("input", () => {
+      syncHexVisuals(hexInput.value, false);
+    });
+
+    clearHexBtn.addEventListener("click", () => {
+      hexInput.value = "";
+      syncHexVisuals("", true);
+      runSearch();
+    });
+
+    // Admin edit modal logic
+    editHexPicker.addEventListener("input", () => {
+      editHexText.value = editHexPicker.value.toUpperCase();
+    });
+
+    editHexText.addEventListener("input", () => {
+      const valid = normalizeHex(editHexText.value);
+      if (valid) {
+        editHexPicker.value = valid.toLowerCase();
+      }
+    });
+
+    function renderTagCheckboxes(availableTags, assignedTags) {
+      const container = document.getElementById("editTagPills");
+      const selectedSet = new Set((assignedTags || []).map((t) => t.toLowerCase()));
+      const allNames = Array.from(
+        new Set([
+          ...(availableTags || []).map((t) => t.toLowerCase()),
+          ...selectedSet,
+        ])
+      ).sort();
+
+      container.innerHTML = allNames
+        .map((tag) => {
+          const checked = selectedSet.has(tag) ? "checked" : "";
+          return `
+            <label class="tag-pill">
+              <input type="checkbox" name="tag" value="${esc(tag)}" ${checked} />
+              <span>${esc(tag)}</span>
+            </label>
+          `;
+        })
+        .join("");
+    }
+
+    async function openColorwayEditor(colorwayId) {
+      editStatusMsg.textContent = "Loading profile...";
+      editModal.hidden = false;
+
+      try {
+        const res = await fetch(`/api/admin/colorways/${colorwayId}`, {
+          credentials: "same-origin",
+        });
+        if (!res.ok) {
+          throw new Error(`Failed to load colorway (${res.status})`);
+        }
+        const data = await res.json();
+
+        document.getElementById("editColorwayId").value = data.id;
+        document.getElementById("editModalTitle").textContent = `Edit: ${data.brand_color_name}`;
+        document.getElementById("editModalSubtitle").textContent =
+          `${data.brand} — ${data.product_name}${data.sku ? ` · SKU ${data.sku}` : ""}`;
+        document.getElementById("editColorName").value = data.brand_color_name || "";
+
+        const validHex = normalizeHex(data.hex_color) || "#808080";
+        editHexText.value = validHex;
+        editHexPicker.value = validHex.toLowerCase();
+
+        document.getElementById("editNewTags").value = "";
+        renderTagCheckboxes(data.available_tags || [], data.tags || []);
+        editStatusMsg.textContent = "";
+      } catch (err) {
+        editStatusMsg.textContent = err.message;
+      }
+    }
+
+    function closeColorwayEditor() {
+      editModal.hidden = true;
+    }
+
+    document.getElementById("cancelEditBtn").addEventListener("click", closeColorwayEditor);
+    editModal.addEventListener("click", (e) => {
+      if (e.target === editModal) closeColorwayEditor();
+    });
+
+    resultsBody.addEventListener("click", (e) => {
+      const btn = e.target.closest(".admin-edit-btn");
+      if (btn) {
+        openColorwayEditor(btn.dataset.colorwayId);
+      }
+    });
+
+    editForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editColorwayId").value;
+
+      const checkedTags = Array.from(
+        document.querySelectorAll('#editTagPills input[name="tag"]:checked')
+      ).map((el) => el.value);
+
+      const extraTags = document
+        .getElementById("editNewTags")
+        .value.split(",")
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+
+      const mergedTags = Array.from(new Set([...checkedTags, ...extraTags]));
+      const formattedHex = normalizeHex(editHexText.value);
+
+      saveEditBtn.disabled = true;
+      editStatusMsg.textContent = "Saving...";
+
+      try {
+        const res = await fetch(`/api/admin/colorways/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            brand_color_name: document.getElementById("editColorName").value.trim(),
+            hex_color: formattedHex,
+            tags: mergedTags,
+          }),
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.detail || `Save failed (${res.status})`);
+        }
+
+        closeColorwayEditor();
+        await loadLookups();
+        await runSearch();
+      } catch (err) {
+        editStatusMsg.textContent = err.message;
+      } finally {
+        saveEditBtn.disabled = false;
+      }
     });
 
     function populateSelect(id, items, formatter = (x) => ({ value: x, label: x })) {
       const el = document.getElementById(id);
+      const currentValue = el.value;
+      el.querySelectorAll("option:not(:first-child)").forEach((opt) => opt.remove());
       items.forEach((item) => {
         const { value, label } = formatter(item);
         const opt = document.createElement("option");
@@ -224,6 +779,7 @@
         opt.textContent = label;
         el.appendChild(opt);
       });
+      if (currentValue) el.value = currentValue;
     }
 
     async function loadLookups() {
@@ -278,20 +834,21 @@
 
     function renderRows(results) {
       if (!results.length) {
-        resultsBody.innerHTML = `<tr><td colspan="18" class="empty">No matching yarns found.</td></tr>`;
+        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">No matching yarns found.</td></tr>`;
         return;
       }
 
       resultsBody.innerHTML = results.map((cw) => {
         const line = cw.yarn_line || {};
-        const hex = cw.hex_color ? cw.hex_color.trim() : "";
-        const validHex = /^#?[0-9A-Fa-f]{6}$/.test(hex)
-          ? (hex.startsWith("#") ? hex : `#${hex}`)
-          : null;
+        const validHex = normalizeHex(cw.hex_color);
 
         const swatchHtml = validHex
-          ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex.toUpperCase())}</span></span>`
+          ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex)}</span></span>`
           : "-";
+
+        const adminCellHtml = isAdminUser
+          ? `<td><button type="button" class="secondary admin-edit-btn" data-colorway-id="${esc(cw.id)}">Edit</button></td>`
+          : "";
 
         return `
           <tr>
@@ -313,6 +870,7 @@
             <td>${esc(line.care_instructions)}</td>
             <td>${esc(fmtNetWeight(line))}</td>
             <td>${esc(fmtLength(line))}</td>
+            ${adminCellHtml}
           </tr>
         `;
       }).join("");
@@ -335,22 +893,25 @@
         if (!res.ok) {
           throw new Error(data.detail || "Search failed");
         }
+        updateCatalogPalette(data.results || []);
         renderRows(data.results || []);
         statusText.textContent = `Showing ${data.results.length} of ${data.total} match(es)`;
       } catch (err) {
-        resultsBody.innerHTML = `<tr><td colspan="18" class="empty">Error: ${esc(err.message)}</td></tr>`;
+        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">Error: ${esc(err.message)}</td></tr>`;
         statusText.textContent = "Search error";
       }
     }
 
     document.getElementById("reset-btn").addEventListener("click", () => {
       form.reset();
+      syncHexVisuals("", true);
       runSearch();
     });
 
     form.addEventListener("submit", runSearch);
 
     (async () => {
+      await syncAdminSession();
       await loadLookups();
       await runSearch();
     })();

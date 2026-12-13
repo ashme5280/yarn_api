@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin — Imported Yarn Colorways</title>
+  <style>
+    :root {
+      --bg: #f8f7fa;
+      --surface: #ffffff;
+      --text: #1f1b24;
+      --muted: #5d5668;
+      --border: #e2dce8;
+      --accent: #7a5c8a;
+      --accent-text: #ffffff;
+    }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, textarea, button {
+      font: inherit;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    button {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      cursor: pointer;
+    }
+    button.secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    button.danger {
+      background: #9b1c1c;
+      color: #ffffff;
+      border-color: #9b1c1c;
+    }
+    button.danger:hover {
+      background: #7f1616;
+      border-color: #7f1616;
+    }
+    .login-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      max-width: 420px;
+      margin: 24px 0;
+    }
+    .status { color: var(--muted); font-size: 0.9rem; margin-bottom: 12px; }
+    .banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+    .banner ul { margin: 6px 0 0 18px; padding: 0; color: #9b1c1c; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    th { background: #f1edf5; font-weight: 600; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #faf8fc; }
+    .swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 1px solid rgba(0, 0, 0, 0.2);
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .hidden {
+      display: none !important;
+    }
+
+    /* Slide-over Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 16, 28, 0.42);
+      z-index: 40;
+    }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(460px, 100vw);
+      height: 100vh;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      box-shadow: -8px 0 28px rgba(0, 0, 0, 0.14);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+      box-sizing: border-box;
+      overflow-y: auto;
+    }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+    .hex-row { display: flex; gap: 8px; align-items: center; }
+    .hex-row input[type="color"] { width: 48px; height: 38px; padding: 2px; }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      background: #efe9f4;
+      color: #3a2946;
+      border: 1px solid #d5c8e0;
+    }
+    .tag-chip button {
+      all: unset;
+      cursor: pointer;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0 2px;
+    }
+    .avail-chip {
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .avail-chip.active {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+    .drawer-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .drawer-msg { font-size: 0.88rem; color: #9b1c1c; min-height: 20px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 style="margin: 0;">Yarn Colorways</h1>
+        <div id="status" class="status">Loading session...</div>
+      </div>
+      <div class="controls">
+        <input id="searchInput" type="search" placeholder="Filter by color, SKU, brand, hex..." />
+        <button id="newColorwayBtn" type="button" class="hidden">+ New Colorway</button>
+        <button id="uploadCsvBtn" type="button" class="secondary hidden">Upload CSV</button>
+        <button id="downloadTemplateBtn" type="button" class="secondary hidden">Download Template</button>
+        <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+        <button id="exportCsvBtn" type="button" class="secondary hidden">Export CSV</button>
+        <button id="refreshBtn" class="secondary" type="button">Refresh</button>
+        <button id="logoutBtn" class="secondary hidden" type="button">Log out</button>
+      </div>
+    </div>
+
+    <div id="importBanner" class="banner hidden"></div>
+
+    <div id="loginBox" class="login-card hidden">
+      <h2 style="margin-top: 0;">Admin Sign In</h2>
+      <p class="status">Enter your admin passcode to load imported colorways.</p>
+      <form id="loginForm" style="display: flex; gap: 8px;">
+        <input id="passcodeInput" type="password" placeholder="Admin passcode" required />
+        <button type="submit">Sign in</button>
+      </form>
+    </div>
+
+    <div id="tableWrap" class="hidden">
+      <table>
+        <thead>
+          <tr>
+            <th>Swatch</th>
+            <th>Color Name</th>
+            <th>Code</th>
+            <th>SKU</th>
+            <th>Brand</th>
+            <th>Line</th>
+            <th>Hex</th>
+          </tr>
+        </thead>
+        <tbody id="colorwaysBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+
+  <!-- Edit Existing Colorway Drawer -->
+  <aside id="editDrawer" class="drawer hidden" aria-label="Edit colorway">
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawerTitle" style="margin: 0; font-size: 1.15rem;">Edit Colorway</h2>
+        <div id="drawerMeta" class="status" style="margin: 2px 0 0;"></div>
+      </div>
+      <button id="closeDrawerBtn" class="secondary" type="button">Close</button>
+    </div>
+
+    <form id="editForm" style="display: flex; flex-direction: column; flex: 1;">
+      <div class="field">
+        <label for="cwNameInput">Color Name</label>
+        <input id="cwNameInput" type="text" required />
+      </div>
+
+      <div class="field">
+        <label for="cwCodeInput">Color Code</label>
+        <input id="cwCodeInput" type="text" />
+      </div>
+
+      <div class="field">
+        <label for="cwHexInput">Hex Color</label>
+        <div class="hex-row">
+          <input id="cwHexPicker" type="color" value="#ffffff" />
+          <input id="cwHexInput" type="text" placeholder="#36393F" maxlength="7" style="flex: 1;" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="cwDescInput">Description</label>
+        <textarea id="cwDescInput" rows="3"></textarea>
+      </div>
+
+      <div class="field">
+        <label for="tagInput">Tags (press Enter or comma to add)</label>
+        <div style="display: flex; gap: 8px;">
+          <input id="tagInput" type="text" placeholder="e.g. dusty rose, plum" style="flex: 1;" />
+          <button id="addTagBtn" class="secondary" type="button">Add</button>
+        </div>
+        <div id="selectedTagsList" class="tag-list"></div>
+      </div>
+
+      <div class="field">
+        <label>Existing Tags (click to toggle)</label>
+        <div id="availableTagsList" class="tag-list"></div>
+      </div>
+
+      <div id="drawerMsg" class="drawer-msg"></div>
+
+      <div class="drawer-actions">
+        <button id="deleteColorwayBtn" class="danger" type="button" style="margin-right: auto;">Delete</button>
+        <button id="cancelDrawerBtn" class="secondary" type="button">Cancel</button>
+        <button id="saveColorwayBtn" type="submit">Save Changes</button>
+      </div>
+    </form>
+  </aside>
+
+  <!-- Create New Colorway Drawer -->
+  <aside id="createDrawer" class="drawer hidden" aria-label="New colorway">
+    <div class="drawer-header">
+      <div>
+        <h2 style="margin: 0; font-size: 1.15rem;">New Colorway Profile</h2>
+        <div class="status" style="margin: 2px 0 0;">Create a single colorway entry in the catalog.</div>
+      </div>
+      <button id="closeCreateDrawerBtn" class="secondary" type="button">Close</button>
+    </div>
+
+    <form id="createForm" style="display: flex; flex-direction: column; flex: 1;">
+      <div class="field">
+        <label for="newBrandInput">Brand *</label>
+        <input id="newBrandInput" type="text" placeholder="e.g. I Love This Yarn" required />
+      </div>
+
+      <div class="field">
+        <label for="newLineInput">Yarn Line / Product Name *</label>
+        <input id="newLineInput" type="text" placeholder="e.g. I Love This Yarn" required />
+      </div>
+
+      <div class="field">
+        <label for="newNameInput">Color Name *</label>
+        <input id="newNameInput" type="text" placeholder="e.g. Dusty Lavender" required />
+      </div>
+
+      <div class="field">
+        <label for="newCodeInput">Color Code</label>
+        <input id="newCodeInput" type="text" placeholder="e.g. 142 Dusty Lavender" />
+      </div>
+
+      <div class="field">
+        <label for="newSkuInput">SKU</label>
+        <input id="newSkuInput" type="text" placeholder="e.g. 839999" />
+      </div>
+
+      <div class="field">
+        <label for="newUpcInput">UPC</label>
+        <input id="newUpcInput" type="text" placeholder="Optional barcode" />
+      </div>
+
+      <div class="field">
+        <label for="newHexInput">Hex Color *</label>
+        <div class="hex-row">
+          <input id="newHexPicker" type="color" value="#7a5c8a" />
+          <input id="newHexInput" type="text" value="#7A5C8A" placeholder="#7A5C8A" maxlength="7" required style="flex: 1;" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="newDescInput">Description</label>
+        <textarea id="newDescInput" rows="2" placeholder="Optional shade notes"></textarea>
+      </div>
+
+      <div class="field">
+        <label for="newTagsInput">Tags (comma-separated)</label>
+        <input id="newTagsInput" type="text" placeholder="e.g. muted, lavender, spring" />
+      </div>
+
+      <div id="createMsg" class="drawer-msg"></div>
+
+      <div class="drawer-actions">
+        <button id="cancelCreateDrawerBtn" class="secondary" type="button">Cancel</button>
+        <button id="createColorwayBtn" type="submit">Create Colorway</button>
+      </div>
+    </form>
+  </aside>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const loginBox = document.getElementById("loginBox");
+    const loginForm = document.getElementById("loginForm");
+    const passcodeInput = document.getElementById("passcodeInput");
+    const searchInput = document.getElementById("searchInput");
+    const newColorwayBtn = document.getElementById("newColorwayBtn");
+    const uploadCsvBtn = document.getElementById("uploadCsvBtn");
+    const downloadTemplateBtn = document.getElementById("downloadTemplateBtn");
+    const csvFileInput = document.getElementById("csvFileInput");
+    const exportCsvBtn = document.getElementById("exportCsvBtn");
+    const importBanner = document.getElementById("importBanner");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const tableWrap = document.getElementById("tableWrap");
+    const tbody = document.getElementById("colorwaysBody");
+
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
+    const editDrawer = document.getElementById("editDrawer");
+    const drawerTitle = document.getElementById("drawerTitle");
+    const drawerMeta = document.getElementById("drawerMeta");
+    const closeDrawerBtn = document.getElementById("closeDrawerBtn");
+    const cancelDrawerBtn = document.getElementById("cancelDrawerBtn");
+    const deleteColorwayBtn = document.getElementById("deleteColorwayBtn");
+    const editForm = document.getElementById("editForm");
+    const cwNameInput = document.getElementById("cwNameInput");
+    const cwCodeInput = document.getElementById("cwCodeInput");
+    const cwHexPicker = document.getElementById("cwHexPicker");
+    const cwHexInput = document.getElementById("cwHexInput");
+    const cwDescInput = document.getElementById("cwDescInput");
+    const tagInput = document.getElementById("tagInput");
+    const addTagBtn = document.getElementById("addTagBtn");
+    const selectedTagsList = document.getElementById("selectedTagsList");
+    const availableTagsList = document.getElementById("availableTagsList");
+    const drawerMsg = document.getElementById("drawerMsg");
+    const saveColorwayBtn = document.getElementById("saveColorwayBtn");
+
+    const createDrawer = document.getElementById("createDrawer");
+    const closeCreateDrawerBtn = document.getElementById("closeCreateDrawerBtn");
+    const cancelCreateDrawerBtn = document.getElementById("cancelCreateDrawerBtn");
+    const createForm = document.getElementById("createForm");
+    const newBrandInput = document.getElementById("newBrandInput");
+    const newLineInput = document.getElementById("newLineInput");
+    const newNameInput = document.getElementById("newNameInput");
+    const newCodeInput = document.getElementById("newCodeInput");
+    const newSkuInput = document.getElementById("newSkuInput");
+    const newUpcInput = document.getElementById("newUpcInput");
+    const newHexPicker = document.getElementById("newHexPicker");
+    const newHexInput = document.getElementById("newHexInput");
+    const newDescInput = document.getElementById("newDescInput");
+    const newTagsInput = document.getElementById("newTagsInput");
+    const createMsg = document.getElementById("createMsg");
+    const createColorwayBtn = document.getElementById("createColorwayBtn");
+
+    let activeColorwayId = null;
+    let draftTags = [];
+    let allAvailableTags = [];
+    let confirmDeleteArmed = false;
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function normalizeTagList(tags) {
+      return [...new Set(
+        (tags || [])
+          .flatMap((t) => String(t).split(","))
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean)
+      )].sort();
+    }
+
+    function syncHexControls(rawHex) {
+      const cleaned = (rawHex || "").trim();
+      cwHexInput.value = cleaned;
+      if (/^#[0-9A-Fa-f]{6}$/.test(cleaned)) {
+        cwHexPicker.value = cleaned;
+      }
+    }
+
+    function renderDrawerTags() {
+      selectedTagsList.innerHTML = draftTags.length
+        ? draftTags.map((tag) => `
+            <span class="tag-chip">
+              <span>${escapeHtml(tag)}</span>
+              <button type="button" data-remove-tag="${escapeHtml(tag)}" aria-label="Remove ${escapeHtml(tag)}">&times;</button>
+            </span>
+          `).join("")
+        : '<span class="status" style="margin:0;">No tags assigned.</span>';
+
+      const combined = normalizeTagList([...allAvailableTags, ...draftTags]);
+      availableTagsList.innerHTML = combined.length
+        ? combined.map((tag) => {
+            const isSelected = draftTags.includes(tag);
+            return `<button type="button" class="avail-chip ${isSelected ? "active" : ""}" data-toggle-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
+          }).join("")
+        : '<span class="status" style="margin:0;">No existing tags yet.</span>';
+    }
+
+    function addTagsFromInput() {
+      const parsed = normalizeTagList(tagInput.value.split(","));
+      if (parsed.length) {
+        draftTags = normalizeTagList([...draftTags, ...parsed]);
+        renderDrawerTags();
+      }
+      tagInput.value = "";
+    }
+
+    function resetDeleteConfirmation() {
+      confirmDeleteArmed = false;
+      deleteColorwayBtn.textContent = "Delete";
+      deleteColorwayBtn.disabled = false;
+    }
+
+    function closeAllDrawers() {
+      activeColorwayId = null;
+      resetDeleteConfirmation();
+      drawerMsg.textContent = "";
+      createMsg.textContent = "";
+      drawerBackdrop.classList.add("hidden");
+      editDrawer.classList.add("hidden");
+      createDrawer.classList.add("hidden");
+    }
+
+    function openEditDrawer() {
+      closeAllDrawers();
+      drawerBackdrop.classList.remove("hidden");
+      editDrawer.classList.remove("hidden");
+    }
+
+    function openCreateDrawer() {
+      closeAllDrawers();
+      createForm.reset();
+      newHexPicker.value = "#7A5C8A";
+      newHexInput.value = "#7A5C8A";
+      drawerBackdrop.classList.remove("hidden");
+      createDrawer.classList.remove("hidden");
+      newBrandInput.focus();
+    }
+
+    async function openColorwayEditor(colorwayId) {
+      drawerMsg.textContent = "";
+      drawerTitle.textContent = `Edit Colorway #${colorwayId}`;
+      drawerMeta.textContent = "Loading details...";
+      openEditDrawer();
+
+      const res = await fetch(`/api/admin/colorways/${colorwayId}`, {
+        credentials: "same-origin",
+      });
+      if (!res.ok) {
+        drawerMeta.textContent = "";
+        drawerMsg.textContent = `Could not load colorway (HTTP ${res.status}).`;
+        return;
+      }
+
+      const data = await res.json();
+      activeColorwayId = data.id;
+      drawerTitle.textContent = `Edit: ${data.brand_color_name}`;
+      drawerMeta.textContent = `${data.brand} — ${data.product_name ?? ""} | SKU: ${data.sku ?? ""}`;
+      cwNameInput.value = data.brand_color_name || "";
+      cwCodeInput.value = data.brand_color_code || "";
+      cwDescInput.value = data.brand_color_desc || "";
+      syncHexControls(data.hex_color || "");
+      draftTags = normalizeTagList(data.tags || []);
+      allAvailableTags = normalizeTagList(data.available_tags || []);
+      renderDrawerTags();
+    }
+
+    deleteColorwayBtn.addEventListener("click", async () => {
+      if (!activeColorwayId) return;
+
+      if (!confirmDeleteArmed) {
+        confirmDeleteArmed = true;
+        deleteColorwayBtn.textContent = "Confirm Delete";
+        drawerMsg.textContent = "Click Confirm Delete again to permanently remove this colorway.";
+        return;
+      }
+
+      deleteColorwayBtn.disabled = true;
+      saveColorwayBtn.disabled = true;
+      drawerMsg.textContent = "";
+
+      try {
+        const res = await fetch(`/api/admin/colorways/${activeColorwayId}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          drawerMsg.textContent = body.detail || `Failed to delete colorway (HTTP ${res.status}).`;
+          resetDeleteConfirmation();
+          return;
+        }
+        closeAllDrawers();
+        await loadColorways();
+      } finally {
+        deleteColorwayBtn.disabled = false;
+        saveColorwayBtn.disabled = false;
+      }
+    });
+
+    function renderRows(items) {
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="7">No matching colorways found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map((cw) => {
+        const hex = cw.hex_color || "";
+        const safeHex = /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : "#FFFFFF";
+        return `
+          <tr data-id="${cw.id}">
+            <td><span class="swatch" style="background:${safeHex};"></span></td>
+            <td>${escapeHtml(cw.brand_color_name)}</td>
+            <td>${escapeHtml(cw.brand_color_code)}</td>
+            <td><code>${escapeHtml(cw.sku ?? "")}</code></td>
+            <td>${escapeHtml(cw.brand)}</td>
+            <td>${escapeHtml(cw.product_name ?? "")}</td>
+            <td><code>${escapeHtml(hex)}</code></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function setAdminControlsVisible(visible) {
+      [newColorwayBtn, uploadCsvBtn, downloadTemplateBtn, exportCsvBtn, logoutBtn].forEach((el) => {
+        if (el) el.classList.toggle("hidden", !visible);
+      });
+    }
+
+    async function loadColorways() {
+      const q = encodeURIComponent(searchInput.value.trim());
+      const url = `/api/admin/colorways?limit=200&offset=0${q ? `&q=${q}` : ""}`;
+      const res = await fetch(url, { credentials: "same-origin" });
+
+      if (res.status === 401 || res.status === 503) {
+        loginBox.classList.remove("hidden");
+        tableWrap.classList.add("hidden");
+        importBanner.classList.add("hidden");
+        setAdminControlsVisible(false);
+        closeAllDrawers();
+        statusEl.textContent = "Authentication required.";
+        return;
+      }
+
+      if (!res.ok) {
+        statusEl.textContent = `Error loading colorways (HTTP ${res.status}).`;
+        return;
+      }
+
+      const data = await res.json();
+      loginBox.classList.add("hidden");
+      tableWrap.classList.remove("hidden");
+      setAdminControlsVisible(true);
+      statusEl.textContent = `Showing ${data.count} of ${data.total} imported colorways. Click any row to edit.`;
+      renderRows(data.colorways || []);
+    }
+
+    newColorwayBtn.addEventListener("click", openCreateDrawer);
+
+    exportCsvBtn.addEventListener("click", async () => {
+      exportCsvBtn.disabled = true;
+      try {
+        const res = await fetch("/api/admin/colorways/export.csv", {
+          credentials: "same-origin",
+        });
+        if (!res.ok) {
+          statusEl.textContent = `CSV export failed (HTTP ${res.status}).`;
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "yarn_colorways_export.csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } finally {
+        exportCsvBtn.disabled = false;
+      }
+    });
+
+    downloadTemplateBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/admin/colorways/template.csv", {
+        credentials: "same-origin",
+      });
+      if (!res.ok) {
+        statusEl.textContent = `Template download failed (HTTP ${res.status}).`;
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "yarn_colorways_template.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    uploadCsvBtn.addEventListener("click", () => csvFileInput.click());
+
+    csvFileInput.addEventListener("change", async () => {
+      const file = csvFileInput.files?.[0];
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      uploadCsvBtn.disabled = true;
+      statusEl.textContent = `Importing ${file.name}...`;
+
+      try {
+        const res = await fetch("/api/admin/colorways/import", {
+          method: "POST",
+          credentials: "same-origin",
+          body: formData,
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          importBanner.classList.remove("hidden");
+          importBanner.innerHTML = `<strong>Import failed:</strong> ${escapeHtml(body.detail || `HTTP ${res.status}`)}`;
+          return;
+        }
+
+        const errList = Array.isArray(body.errors) ? body.errors : [];
+        importBanner.classList.remove("hidden");
+        importBanner.innerHTML = `
+          <div><strong>CSV Import Complete:</strong> Created ${body.created ?? 0}, Updated ${body.updated ?? 0}, Errors ${errList.length}.</div>
+          ${errList.length ? `<ul>${errList.map((e) => `<li>Row ${escapeHtml(e.row)}: ${escapeHtml(e.error)}</li>`).join("")}</ul>` : ""}
+        `;
+        await loadColorways();
+      } finally {
+        csvFileInput.value = "";
+        uploadCsvBtn.disabled = false;
+      }
+    });
+
+    createForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      createMsg.textContent = "";
+
+      const payload = {
+        brand: newBrandInput.value.trim(),
+        product_name: newLineInput.value.trim(),
+        brand_color_name: newNameInput.value.trim(),
+        brand_color_code: newCodeInput.value.trim() || null,
+        sku: newSkuInput.value.trim() || null,
+        upc: newUpcInput.value.trim() || null,
+        hex_color: newHexInput.value.trim(),
+        brand_color_desc: newDescInput.value.trim() || null,
+        tags: normalizeTagList(newTagsInput.value.split(",")),
+      };
+
+      createColorwayBtn.disabled = true;
+      try {
+        const res = await fetch("/api/admin/colorways", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          createMsg.textContent = body.detail || `Failed to create colorway (HTTP ${res.status}).`;
+          return;
+        }
+        closeAllDrawers();
+        await loadColorways();
+      } finally {
+        createColorwayBtn.disabled = false;
+      }
+    });
+
+    tbody.addEventListener("click", (e) => {
+      const row = e.target.closest("tr[data-id]");
+      if (!row) return;
+      openColorwayEditor(row.dataset.id);
+    });
+
+    cwHexPicker.addEventListener("input", () => {
+      cwHexInput.value = cwHexPicker.value.toUpperCase();
+    });
+
+    cwHexInput.addEventListener("input", () => {
+      const val = cwHexInput.value.trim();
+      if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+        cwHexPicker.value = val;
+      }
+    });
+
+    newHexPicker.addEventListener("input", () => {
+      newHexInput.value = newHexPicker.value.toUpperCase();
+    });
+
+    newHexInput.addEventListener("input", () => {
+      const val = newHexInput.value.trim();
+      if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+        newHexPicker.value = val;
+      }
+    });
+
+    addTagBtn.addEventListener("click", addTagsFromInput);
+    tagInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === ",") {
+        e.preventDefault();
+        addTagsFromInput();
+      }
+    });
+
+    selectedTagsList.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-remove-tag]");
+      if (!btn) return;
+      const target = btn.dataset.removeTag;
+      draftTags = draftTags.filter((t) => t !== target);
+      renderDrawerTags();
+    });
+
+    availableTagsList.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-toggle-tag]");
+      if (!btn) return;
+      const target = btn.dataset.toggleTag;
+      if (draftTags.includes(target)) {
+        draftTags = draftTags.filter((t) => t !== target);
+      } else {
+        draftTags = normalizeTagList([...draftTags, target]);
+      }
+      renderDrawerTags();
+    });
+
+    editForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeColorwayId) return;
+      addTagsFromInput();
+
+      const payload = {
+        brand_color_name: cwNameInput.value.trim(),
+        brand_color_code: cwCodeInput.value.trim() || null,
+        brand_color_desc: cwDescInput.value.trim() || null,
+        hex_color: cwHexInput.value.trim() || null,
+        tags: draftTags,
+      };
+
+      saveColorwayBtn.disabled = true;
+      drawerMsg.textContent = "";
+
+      try {
+        const res = await fetch(`/api/admin/colorways/${activeColorwayId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          drawerMsg.textContent = body.detail || `Failed to save (HTTP ${res.status}).`;
+          return;
+        }
+        closeAllDrawers();
+        await loadColorways();
+      } finally {
+        saveColorwayBtn.disabled = false;
+      }
+    });
+
+    closeDrawerBtn.addEventListener("click", closeAllDrawers);
+    cancelDrawerBtn.addEventListener("click", closeAllDrawers);
+    closeCreateDrawerBtn.addEventListener("click", closeAllDrawers);
+    cancelCreateDrawerBtn.addEventListener("click", closeAllDrawers);
+    drawerBackdrop.addEventListener("click", closeAllDrawers);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && (!editDrawer.classList.contains("hidden") || !createDrawer.classList.contains("hidden"))) {
+        closeAllDrawers();
+      }
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ passcode: passcodeInput.value }),
+      });
+      if (res.ok) {
+        passcodeInput.value = "";
+        await loadColorways();
+      } else {
+        statusEl.textContent = "Invalid admin passcode.";
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" });
+      await loadColorways();
+    });
+
+    refreshBtn.addEventListener("click", loadColorways);
+    searchInput.addEventListener("input", () => {
+      clearTimeout(window._cwSearchTimer);
+      window._cwSearchTimer = setTimeout(loadColorways, 150);
+    });
+
+    loadColorways();
+  </script>
+</body>
+</html>

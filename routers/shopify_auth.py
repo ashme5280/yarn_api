@@ -1,0 +1,188 @@
+import asyncio
+import os
+import time
+from typing import Any
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+router = APIRouter(prefix="/api/admin/shopify", tags=["admin-shopify"])
+
+SHOPIFY_SHOP = os.environ.get("SHOPIFY_SHOP", "").strip()
+SHOPIFY_CLIENT_ID = os.environ.get("SHOPIFY_CLIENT_ID", "").strip()
+SHOPIFY_CLIENT_SECRET = os.environ.get("SHOPIFY_CLIENT_SECRET", "").strip()
+SHOPIFY_API_VERSION = os.environ.get("SHOPIFY_API_VERSION", "2026-10").strip()
+
+_shopify_token_cache: dict[str, Any] = {
+    "access_token": None,
+    "expires_at": 0.0,
+    "scope": "",
+}
+_token_lock = asyncio.Lock()
+
+
+async def get_shopify_admin_token(force_refresh: bool = False) -> str:
+    now = time.time()
+    cached_token = _shopify_token_cache["access_token"]
+    expires_at = float(_shopify_token_cache["expires_at"])
+
+    if not force_refresh and cached_token and now < (expires_at - 120):
+        return str(cached_token)
+
+    async with _token_lock:
+        now = time.time()
+        cached_token = _shopify_token_cache["access_token"]
+        expires_at = float(_shopify_token_cache["expires_at"])
+        if not force_refresh and cached_token and now < (expires_at - 120):
+            return str(cached_token)
+
+        if not (SHOPIFY_SHOP and SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Shopify credentials not configured (SHOPIFY_SHOP, SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET).",
+            )
+
+        token_url = f"https://{SHOPIFY_SHOP}.myshopify.com/admin/oauth/access_token"
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                token_url,
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": SHOPIFY_CLIENT_ID,
+                    "client_secret": SHOPIFY_CLIENT_SECRET,
+                },
+            )
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Shopify token exchange failed ({resp.status_code}): {resp.text}",
+            )
+
+        payload = resp.json()
+        token = payload.get("access_token")
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Shopify token response missing access_token.",
+            )
+
+        expires_in = int(payload.get("expires_in", 86399))
+        _shopify_token_cache["access_token"] = token
+        _shopify_token_cache["expires_at"] = now + expires_in
+        _shopify_token_cache["scope"] = payload.get("scope", "")
+        return str(token)
+
+
+async def shopify_admin_graphql(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+    if not SHOPIFY_SHOP:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SHOPIFY_SHOP is not configured.",
+        )
+
+    url = f"https://{SHOPIFY_SHOP}.myshopify.com/admin/api/{SHOPIFY_API_VERSION}/graphql.json"
+    body: dict[str, Any] = {"query": query}
+    if variables:
+        body["variables"] = variables
+
+    for attempt in range(2):
+        force_refresh = attempt == 1
+        token = await get_shopify_admin_token(force_refresh=force_refresh)
+
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                url,
+                json=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Shopify-Access-Token": token,
+                },
+            )
+
+        if resp.status_code == 401 and attempt == 0:
+            continue
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Shopify GraphQL HTTP error ({resp.status_code}): {resp.text}",
+            )
+
+        data = resp.json()
+        if data.get("errors"):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"message": "Shopify GraphQL errors", "errors": data["errors"]},
+            )
+        return data.get("data", {})
+
+    raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Shopify request failed after retry.")
+
+
+PRODUCTS_QUERY = """
+query SearchProducts($first: Int!, $query: String) {
+  products(first: $first, query: $query) {
+    edges {
+      node {
+        id
+        title
+        vendor
+        productType
+        variants(first: 20) {
+          edges {
+            node {
+              id
+              title
+              sku
+              price
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def build_shopify_router(require_admin_dep) -> APIRouter:
+    """Attaches admin guard to routes so there is no circular import with main.py."""
+    guarded_router = APIRouter(
+        prefix="/api/admin/shopify",
+        tags=["admin-shopify"],
+        dependencies=[Depends(require_admin_dep)],
+    )
+
+    @guarded_router.get("/products")
+    async def list_shopify_products(
+        search_query: str | None = Query(default=None),
+        limit: int = Query(default=25, ge=1, le=50),
+    ):
+        data = await shopify_admin_graphql(
+            PRODUCTS_QUERY,
+            variables={"first": limit, "query": search_query},
+        )
+        edges = (data.get("products") or {}).get("edges") or []
+        products = []
+        for edge in edges:
+            node = edge.get("node") or {}
+            variants = [
+                v_edge.get("node") or {}
+                for v_edge in ((node.get("variants") or {}).get("edges") or [])
+            ]
+            products.append(
+                {
+                    "id": node.get("id"),
+                    "title": node.get("title"),
+                    "vendor": node.get("vendor"),
+                    "product_type": node.get("productType"),
+                    "variants": variants,
+                }
+            )
+        return {
+            "count": len(products),
+            "granted_scopes": _shopify_token_cache.get("scope", ""),
+            "products": products,
+        }
+
+    return guarded_router

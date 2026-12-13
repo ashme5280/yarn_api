@@ -1,5 +1,7 @@
 import re
+import os
 from pathlib import Path
+from dotenv import load_dotenv
 from typing import Any
 import openpyxl
 from sqlalchemy import (
@@ -12,12 +14,18 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     create_engine,
+    select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import DeclarativeBase, Session
 
-DATABASE_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/yarn_db"
-EXCEL_PATH = Path("ILoveThisYarnBrand.xlsx")
+load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
+
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL",
+    "postgresql+psycopg://postgres:postgres@localhost:5432/yarn_db",
+)
+EXCEL_PATH = Path("LoopsandThreads.xlsx")
 
 
 # ---------------------------------------------------------------------------
@@ -90,6 +98,7 @@ class ColorTag(Base):
 
 class ToolSize(Base):
     """Stores US/UK Crochet Hooks and Knitting Needles from the 4 tool lookup tabs."""
+
     __tablename__ = "tool_sizes"
     id = Column(Integer, primary_key=True)
     tool_system = Column(String(30), nullable=False)  # us_crochet, uk_crochet, us_knit, uk_knit
@@ -159,6 +168,51 @@ class YarnColorwayTag(Base):
     colorway_id = Column(Integer, ForeignKey("yarn_colorways.id", ondelete="CASCADE"), nullable=False)
     tag_id = Column(Integer, ForeignKey("color_tags.id"), nullable=False)
     __table_args__ = (UniqueConstraint("colorway_id", "tag_id", name="uq_colorway_tag"),)
+
+
+def parse_excel_tags(raw_tags: str | list[str] | None) -> list[str]:
+    """Normalizes tags from an Excel cell (e.g. 'plum, dusty rose, heather') or list."""
+    if not raw_tags:
+        return []
+    parts = raw_tags.split(",") if isinstance(raw_tags, str) else raw_tags
+    return sorted({str(t).strip().lower() for t in parts if str(t).strip()})
+
+
+def add_colorway_tags_preserving_existing(
+    db: Session,
+    colorway_id: int,
+    raw_tags: str | list[str] | None,
+) -> None:
+    """
+    Adds any tags from the Excel row without deleting tags already linked
+    in YarnColorwayTag (such as tags added via the admin profile UI).
+    """
+    tags = parse_excel_tags(raw_tags)
+    if not tags:
+        return
+
+    # 1. Ensure each tag exists in ColorTag without failing on duplicates
+    tag_stmt = (
+        pg_insert(ColorTag)
+        .values([{"name": t} for t in tags])
+        .on_conflict_do_nothing(index_elements=[ColorTag.name])
+    )
+    db.execute(tag_stmt)
+    db.flush()
+
+    # 2. Fetch IDs for all normalized tags in this row
+    tag_ids = db.scalars(select(ColorTag.id).where(ColorTag.name.in_(tags))).all()
+    if not tag_ids:
+        return
+
+    # 3. Link tags to the colorway; DO NOTHING keeps any existing manual tags intact
+    link_rows = [{"colorway_id": colorway_id, "tag_id": tid} for tid in tag_ids]
+    link_stmt = (
+        pg_insert(YarnColorwayTag)
+        .values(link_rows)
+        .on_conflict_do_nothing(constraint="uq_colorway_tag")
+    )
+    db.execute(link_stmt)
 
 
 # ---------------------------------------------------------------------------
@@ -279,21 +333,35 @@ def sync_lookups(session: Session, wb: openpyxl.Workbook) -> dict[str, dict[str,
         return mapping
 
     cache["brand"] = upsert_simple(
-        "Brand_Lookup", Brand, ["brandvalue", "brand", "name", "brandname"],
+        "Brand_Lookup",
+        Brand,
+        ["brandvalue", "brand", "name", "brandname"],
         lambda r: {"country_code": str(r.get("countryoforigin") or r.get("country_code") or "").strip() or None},
     )
     cache["form"] = upsert_simple("Form_Lookup", YarnForm, ["formvalue", "form", "name"])
     cache["style"] = upsert_simple("Style_Lookup", YarnStyle, ["stylevalue", "style", "name"])
-    cache["treatment"] = upsert_simple("FiberTreatment_Lookup", FiberTreatment, ["treatmentvalue", "fibertreatmentvalue", "treatment", "fibertreatment", "name"])
+    cache["treatment"] = upsert_simple(
+        "FiberTreatment_Lookup",
+        FiberTreatment,
+        ["treatmentvalue", "fibertreatmentvalue", "treatment", "fibertreatment", "name"],
+    )
     cache["content"] = upsert_simple(
-        "Content_Lookup", FiberContent, ["contentvalue", "content", "fiber_name", "name"],
+        "Content_Lookup",
+        FiberContent,
+        ["contentvalue", "content", "fiber_name", "name"],
         lambda r: {"category": str(r.get("fiber_category") or r.get("category") or "").strip() or None},
     )
     cache["colorfamily"] = upsert_simple(
-        "ColorFamily_Lookup", ColorFamily, ["colorfamilyvalue", "colorfamily", "color_family", "name"],
+        "ColorFamily_Lookup",
+        ColorFamily,
+        ["colorfamilyvalue", "colorfamily", "color_family", "name"],
         lambda r: {"reference_hex": str(r.get("reference_hex") or "").strip() or None},
     )
-    cache["colortag"] = upsert_simple("ColorTags_Lookup", ColorTag, ["colortagsvalue", "colortagvalue", "colortag", "tag", "name"])
+    cache["colortag"] = upsert_simple(
+        "ColorTags_Lookup",
+        ColorTag,
+        ["colortagsvalue", "colortagvalue", "colortag", "tag", "name"],
+    )
 
     curr_map: dict[str, int] = {}
     for row in read_sheet_dicts(wb, "Currency_Lookup"):
@@ -305,7 +373,12 @@ def sync_lookups(session: Session, wb: openpyxl.Workbook) -> dict[str, dict[str,
             "name": str(row.get("name") or row.get("currency_name") or "").strip() or None,
             "symbol": str(row.get("symbol") or "").strip() or None,
         }
-        stmt = pg_insert(Currency).values(**vals).on_conflict_do_update(index_elements=["code"], set_=vals).returning(Currency.id)
+        stmt = (
+            pg_insert(Currency)
+            .values(**vals)
+            .on_conflict_do_update(index_elements=["code"], set_=vals)
+            .returning(Currency.id)
+        )
         curr_map[code.lower()] = session.execute(stmt).scalar_one()
     cache["currency"] = curr_map
 
@@ -334,10 +407,26 @@ def sync_lookups(session: Session, wb: openpyxl.Workbook) -> dict[str, dict[str,
     cache["yarnweight"] = weight_map
 
     tool_tabs = {
-        "us_crochet": ("USCrochetHooks_Lookup", ["uscrochethookvalue", "uscrochethook", "size", "label"], "uscrochethooksizemm"),
-        "uk_crochet": ("UKCrochetHooks_Lookup", ["ukcrochethookvalue", "ukcrochethook", "size", "label"], "ukcrochethooksizemm"),
-        "us_knit": ("USKnittingNeedle_Lookup", ["usknittingvalue", "usknittingneedle", "size", "label"], "usknittingsizemm"),
-        "uk_knit": ("UKKnittingNeedle_Lookup", ["ukknittingvalue", "ukknittingneedle", "size", "label"], "ukknittingsizemm"),
+        "us_crochet": (
+            "USCrochetHooks_Lookup",
+            ["uscrochethookvalue", "uscrochethook", "size", "label"],
+            "uscrochethooksizemm",
+        ),
+        "uk_crochet": (
+            "UKCrochetHooks_Lookup",
+            ["ukcrochethookvalue", "ukcrochethook", "size", "label"],
+            "ukcrochethooksizemm",
+        ),
+        "us_knit": (
+            "USKnittingNeedle_Lookup",
+            ["usknittingvalue", "usknittingneedle", "size", "label"],
+            "usknittingsizemm",
+        ),
+        "uk_knit": (
+            "UKKnittingNeedle_Lookup",
+            ["ukknittingvalue", "ukknittingneedle", "size", "label"],
+            "ukknittingsizemm",
+        ),
     }
     for system_key, (sheet_name, cols, mm_col) in tool_tabs.items():
         t_map: dict[str, int] = {}
@@ -360,7 +449,13 @@ def sync_lookups(session: Session, wb: openpyxl.Workbook) -> dict[str, dict[str,
     return cache
 
 
-def lookup_id(cache: dict[str, dict[str, int]], bucket: str, raw_val: Any, row_num: int, strict: bool = False) -> int | None:
+def lookup_id(
+    cache: dict[str, dict[str, int]],
+    bucket: str,
+    raw_val: Any,
+    row_num: int,
+    strict: bool = False,
+) -> int | None:
     if raw_val is None or str(raw_val).strip() == "":
         return None
     key = str(raw_val).strip().lower()
@@ -472,6 +567,7 @@ def import_yarns(excel_path: Path, database_url: str) -> None:
             )
             colorway_id = session.execute(cw_stmt).scalar_one()
 
+            # Preserve manual tags and add any Excel tags without deleting existing links
             for slot in (1, 2, 3):
                 tag_name = row.get(f"colortag{slot}")
                 if tag_name and str(tag_name).strip():
@@ -482,6 +578,10 @@ def import_yarns(excel_path: Path, database_url: str) -> None:
                         .on_conflict_do_nothing(constraint="uq_colorway_tag")
                     )
                     session.execute(tag_stmt)
+
+            extra_tag_cell = row.get("colortags") or row.get("tags")
+            if extra_tag_cell:
+                add_colorway_tags_preserving_existing(session, colorway_id, extra_tag_cell)
 
         session.commit()
         print(f"Successfully imported {len(yarn_rows)} rows from {excel_path.name}.")
