@@ -31,7 +31,7 @@
       margin-bottom: 18px;
     }
     .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    input, textarea, button {
+    input, select, textarea, button {
       font: inherit;
       padding: 8px 12px;
       border-radius: 6px;
@@ -219,6 +219,7 @@
           <tr>
             <th>Swatch</th>
             <th>Color Name</th>
+            <th>Color Family</th>
             <th>Code</th>
             <th>SKU</th>
             <th>Brand</th>
@@ -260,6 +261,13 @@
           <input id="cwHexPicker" type="color" value="#ffffff" />
           <input id="cwHexInput" type="text" placeholder="#36393F" maxlength="7" style="flex: 1;" />
         </div>
+      </div>
+
+      <div class="field">
+        <label for="cwColorFamilySelect">Color Family</label>
+        <select id="cwColorFamilySelect">
+          <option value="">— None —</option>
+        </select>
       </div>
 
       <div class="field">
@@ -341,6 +349,13 @@
       </div>
 
       <div class="field">
+        <label for="newColorFamilySelect">Color Family</label>
+        <select id="newColorFamilySelect">
+          <option value="">— None —</option>
+        </select>
+      </div>
+
+      <div class="field">
         <label for="newDescInput">Description</label>
         <textarea id="newDescInput" rows="2" placeholder="Optional shade notes"></textarea>
       </div>
@@ -388,6 +403,7 @@
     const cwCodeInput = document.getElementById("cwCodeInput");
     const cwHexPicker = document.getElementById("cwHexPicker");
     const cwHexInput = document.getElementById("cwHexInput");
+    const cwColorFamilySelect = document.getElementById("cwColorFamilySelect");
     const cwDescInput = document.getElementById("cwDescInput");
     const tagInput = document.getElementById("tagInput");
     const addTagBtn = document.getElementById("addTagBtn");
@@ -408,6 +424,7 @@
     const newUpcInput = document.getElementById("newUpcInput");
     const newHexPicker = document.getElementById("newHexPicker");
     const newHexInput = document.getElementById("newHexInput");
+    const newColorFamilySelect = document.getElementById("newColorFamilySelect");
     const newDescInput = document.getElementById("newDescInput");
     const newTagsInput = document.getElementById("newTagsInput");
     const createMsg = document.getElementById("createMsg");
@@ -416,6 +433,7 @@
     let activeColorwayId = null;
     let draftTags = [];
     let allAvailableTags = [];
+    let cachedColorFamilies = [];
     let confirmDeleteArmed = false;
 
     function escapeHtml(value) {
@@ -433,6 +451,32 @@
           .map((t) => t.trim().toLowerCase())
           .filter(Boolean)
       )].sort();
+    }
+
+    function populateColorFamilySelect(selectEl, families, selectedValue = "") {
+      const options = [...new Set((families || []).map((f) => String(f).trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b));
+      const current = (selectedValue || "").trim();
+
+      selectEl.innerHTML = [
+        '<option value="">— None —</option>',
+        ...options.map(
+          (name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`
+        ),
+      ].join("");
+
+      selectEl.value = current;
+    }
+
+    async function ensureColorFamiliesLoaded() {
+      if (cachedColorFamilies.length) {
+        return cachedColorFamilies;
+      }
+      const res = await fetch("/lookups", { credentials: "same-origin" });
+      if (!res.ok) return [];
+      const data = await res.json();
+      cachedColorFamilies = Array.isArray(data.color_families) ? data.color_families : [];
+      return cachedColorFamilies;
     }
 
     function syncHexControls(rawHex) {
@@ -493,11 +537,13 @@
       editDrawer.classList.remove("hidden");
     }
 
-    function openCreateDrawer() {
+    async function openCreateDrawer() {
       closeAllDrawers();
       createForm.reset();
       newHexPicker.value = "#7A5C8A";
       newHexInput.value = "#7A5C8A";
+      const families = await ensureColorFamiliesLoaded();
+      populateColorFamilySelect(newColorFamilySelect, families, "");
       drawerBackdrop.classList.remove("hidden");
       createDrawer.classList.remove("hidden");
       newBrandInput.focus();
@@ -525,6 +571,14 @@
       cwNameInput.value = data.brand_color_name || "";
       cwCodeInput.value = data.brand_color_code || "";
       cwDescInput.value = data.brand_color_desc || "";
+      if (Array.isArray(data.available_color_families) && data.available_color_families.length) {
+        cachedColorFamilies = data.available_color_families;
+      }
+      populateColorFamilySelect(
+        cwColorFamilySelect,
+        data.available_color_families || cachedColorFamilies,
+        data.color_family || ""
+      );
       syncHexControls(data.hex_color || "");
       draftTags = normalizeTagList(data.tags || []);
       allAvailableTags = normalizeTagList(data.available_tags || []);
@@ -566,7 +620,7 @@
 
     function renderRows(items) {
       if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="7">No matching colorways found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8">No matching colorways found.</td></tr>';
         return;
       }
       tbody.innerHTML = items.map((cw) => {
@@ -576,6 +630,7 @@
           <tr data-id="${cw.id}">
             <td><span class="swatch" style="background:${safeHex};"></span></td>
             <td>${escapeHtml(cw.brand_color_name)}</td>
+            <td>${escapeHtml(cw.color_family ?? "")}</td>
             <td>${escapeHtml(cw.brand_color_code)}</td>
             <td><code>${escapeHtml(cw.sku ?? "")}</code></td>
             <td>${escapeHtml(cw.brand)}</td>
@@ -714,6 +769,7 @@
         brand_color_code: newCodeInput.value.trim() || null,
         sku: newSkuInput.value.trim() || null,
         upc: newUpcInput.value.trim() || null,
+        color_family: newColorFamilySelect.value || null,
         hex_color: newHexInput.value.trim(),
         brand_color_desc: newDescInput.value.trim() || null,
         tags: normalizeTagList(newTagsInput.value.split(",")),
@@ -804,6 +860,7 @@
         brand_color_name: cwNameInput.value.trim(),
         brand_color_code: cwCodeInput.value.trim() || null,
         brand_color_desc: cwDescInput.value.trim() || null,
+        color_family: cwColorFamilySelect.value,
         hex_color: cwHexInput.value.trim() || null,
         tags: draftTags,
       };

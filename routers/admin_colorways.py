@@ -17,7 +17,7 @@ from deps import (
     require_admin,
     sync_colorway_tags,
 )
-from import_yarns import Brand, ColorTag, YarnColorway, YarnColorwayTag, YarnLine
+from import_yarns import Brand, ColorFamily, ColorTag, YarnColorway, YarnColorwayTag, YarnLine
 
 router = APIRouter()
 
@@ -36,6 +36,7 @@ class ColorwayAdminCreate(BaseModel):
     sku: str | None = None
     upc: str | None = None
     brand_color_desc: str | None = None
+    color_family: str | None = None
     hex_color: str = Field(..., min_length=6, max_length=7)
     tags: list[str] = Field(default_factory=list)
 
@@ -44,8 +45,26 @@ class ColorwayAdminUpdate(BaseModel):
     brand_color_name: str | None = Field(default=None, min_length=1)
     brand_color_code: str | None = None
     brand_color_desc: str | None = None
+    color_family: str | None = None
     hex_color: str | None = Field(default=None, min_length=6, max_length=7)
     tags: list[str] = Field(default_factory=list)
+
+
+def _resolve_color_family(db: Session, raw_name: str | None) -> ColorFamily | None:
+    if raw_name is None:
+        return None
+    cleaned = raw_name.strip()
+    if not cleaned:
+        return None
+    cf = db.scalar(
+        select(ColorFamily).where(func.lower(ColorFamily.name) == cleaned.lower())
+    )
+    if not cf:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid color family '{cleaned}'.",
+        )
+    return cf
 
 
 @router.get("/admin/colorways", response_class=HTMLResponse)
@@ -97,9 +116,10 @@ def list_admin_colorways(
     _: bool = Depends(require_admin),
 ):
     base_stmt = (
-        select(YarnColorway, YarnLine.product_name, Brand.name)
+        select(YarnColorway, YarnLine.product_name, Brand.name, ColorFamily.name)
         .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
         .join(Brand, YarnLine.brand_id == Brand.id)
+        .outerjoin(ColorFamily, YarnColorway.color_family_id == ColorFamily.id)
     )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
@@ -107,6 +127,7 @@ def list_admin_colorways(
             or_(
                 Brand.name.ilike(pattern),
                 YarnLine.product_name.ilike(pattern),
+                ColorFamily.name.ilike(pattern),
                 YarnColorway.brand_color_name.ilike(pattern),
                 YarnColorway.brand_color_code.ilike(pattern),
                 YarnColorway.hex_color.ilike(pattern),
@@ -130,12 +151,13 @@ def list_admin_colorways(
                 "upc": cw.upc,
                 "brand": brand_name,
                 "product_name": product_name,
+                "color_family": color_family_name,
                 "brand_color_name": cw.brand_color_name,
                 "brand_color_code": cw.brand_color_code,
                 "brand_color_desc": cw.brand_color_desc,
                 "hex_color": cw.hex_color,
             }
-            for cw, product_name, brand_name in rows
+            for cw, product_name, brand_name, color_family_name in rows
         ],
     }
 
@@ -150,9 +172,11 @@ def create_colorway_admin_profile(
     brand_obj, line_obj = get_or_create_brand_and_line(
         db, payload.brand, payload.product_name
     )
+    cf_obj = _resolve_color_family(db, payload.color_family)
 
     cw = YarnColorway(
         yarn_line_id=line_obj.id,
+        color_family_id=cf_obj.id if cf_obj else None,
         brand_color_name=payload.brand_color_name.strip(),
         brand_color_code=(payload.brand_color_code or "").strip() or None,
         brand_color_desc=(payload.brand_color_desc or "").strip() or None,
@@ -179,6 +203,7 @@ def create_colorway_admin_profile(
         "brand_color_name": cw.brand_color_name,
         "brand_color_code": cw.brand_color_code,
         "brand_color_desc": cw.brand_color_desc,
+        "color_family": cf_obj.name if cf_obj else None,
         "hex_color": cw.hex_color,
         "tags": updated_tags,
     }
@@ -196,6 +221,7 @@ def download_colorways_template(_: bool = Depends(require_admin)):
             "brand_color_code",
             "sku",
             "upc",
+            "color_family",
             "hex_color",
             "brand_color_desc",
             "tags",
@@ -209,6 +235,7 @@ def download_colorways_template(_: bool = Depends(require_admin)):
             "20 Ivory",
             "839324",
             "",
+            "white",
             "#F3EDE0",
             "Warm off-white staple",
             "neutral,cream",
@@ -251,6 +278,12 @@ async def import_colorways_csv(
         code_val = (row.get("brand_color_code") or row.get("Code") or "").strip() or None
         sku_val = (row.get("sku") or row.get("SKU") or "").strip() or None
         upc_val = (row.get("upc") or row.get("UPC") or "").strip() or None
+        cf_raw = (
+            row.get("color_family")
+            or row.get("Color Family")
+            or row.get("color family")
+            or ""
+        ).strip()
         hex_raw = (row.get("hex_color") or row.get("Hex") or "").strip()
         desc_val = (
             row.get("brand_color_desc") or row.get("Description") or ""
@@ -268,6 +301,7 @@ async def import_colorways_csv(
 
         try:
             norm_hex, lab_l, lab_a, lab_b = parse_and_normalize_hex(hex_raw)
+            cf_obj = _resolve_color_family(db, cf_raw) if cf_raw else None
         except HTTPException as exc:
             errors.append({"row": row_num, "error": str(exc.detail)})
             continue
@@ -287,6 +321,7 @@ async def import_colorways_csv(
             existing.brand_color_name = name_val
             existing.brand_color_code = code_val
             existing.brand_color_desc = desc_val
+            existing.color_family_id = cf_obj.id if cf_obj else None
             existing.upc = upc_val
             existing.hex_color = norm_hex
             existing.lab_l = lab_l
@@ -297,6 +332,7 @@ async def import_colorways_csv(
         else:
             new_cw = YarnColorway(
                 yarn_line_id=line_obj.id,
+                color_family_id=cf_obj.id if cf_obj else None,
                 brand_color_name=name_val,
                 brand_color_code=code_val,
                 brand_color_desc=desc_val,
@@ -331,9 +367,10 @@ def export_colorways_csv(
     _: bool = Depends(require_admin),
 ):
     stmt = (
-        select(YarnColorway, YarnLine.product_name, Brand.name)
+        select(YarnColorway, YarnLine.product_name, Brand.name, ColorFamily.name)
         .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
         .join(Brand, YarnLine.brand_id == Brand.id)
+        .outerjoin(ColorFamily, YarnColorway.color_family_id == ColorFamily.id)
     )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
@@ -341,6 +378,7 @@ def export_colorways_csv(
             or_(
                 Brand.name.ilike(pattern),
                 YarnLine.product_name.ilike(pattern),
+                ColorFamily.name.ilike(pattern),
                 YarnColorway.brand_color_name.ilike(pattern),
                 YarnColorway.brand_color_code.ilike(pattern),
                 YarnColorway.hex_color.ilike(pattern),
@@ -349,7 +387,7 @@ def export_colorways_csv(
         )
 
     rows = db.execute(stmt.order_by(YarnColorway.id.asc())).all()
-    colorway_ids = [cw.id for cw, _, _ in rows]
+    colorway_ids = [cw.id for cw, _, _, _ in rows]
 
     tags_by_cw: dict[int, list[str]] = {cw_id: [] for cw_id in colorway_ids}
     if colorway_ids:
@@ -373,13 +411,14 @@ def export_colorways_csv(
             "brand_color_code",
             "sku",
             "upc",
+            "color_family",
             "hex_color",
             "brand_color_desc",
             "tags",
         ]
     )
 
-    for cw, product_name, brand_name in rows:
+    for cw, product_name, brand_name, color_family_name in rows:
         writer.writerow(
             [
                 brand_name or "",
@@ -388,6 +427,7 @@ def export_colorways_csv(
                 cw.brand_color_code or "",
                 cw.sku or "",
                 cw.upc or "",
+                color_family_name or "",
                 cw.hex_color or "",
                 cw.brand_color_desc or "",
                 ",".join(tags_by_cw.get(cw.id, [])),
@@ -411,15 +451,16 @@ def get_colorway_admin_profile(
     _: bool = Depends(require_admin),
 ):
     row = db.execute(
-        select(YarnColorway, YarnLine.product_name, Brand.name)
+        select(YarnColorway, YarnLine.product_name, Brand.name, ColorFamily.name)
         .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
         .join(Brand, YarnLine.brand_id == Brand.id)
+        .outerjoin(ColorFamily, YarnColorway.color_family_id == ColorFamily.id)
         .where(YarnColorway.id == colorway_id)
     ).first()
     if not row:
         raise HTTPException(status_code=404, detail="Colorway not found")
 
-    cw, product_name, brand_name = row
+    cw, product_name, brand_name, color_family_name = row
     assigned_tags = sorted(
         db.scalars(
             select(ColorTag.name)
@@ -428,6 +469,11 @@ def get_colorway_admin_profile(
         ).all()
     )
     available_tags = db.scalars(select(ColorTag.name).order_by(ColorTag.name.asc())).all()
+    available_color_families = [
+        cf
+        for cf in db.scalars(select(ColorFamily.name).order_by(ColorFamily.name.asc())).all()
+        if cf
+    ]
 
     return {
         "id": cw.id,
@@ -438,6 +484,8 @@ def get_colorway_admin_profile(
         "brand_color_name": cw.brand_color_name,
         "brand_color_code": cw.brand_color_code,
         "brand_color_desc": cw.brand_color_desc,
+        "color_family": color_family_name,
+        "available_color_families": available_color_families,
         "hex_color": cw.hex_color,
         "tags": assigned_tags,
         "available_tags": available_tags,
@@ -461,6 +509,9 @@ def update_colorway_admin_profile(
         cw.brand_color_code = payload.brand_color_code.strip() or None
     if payload.brand_color_desc is not None:
         cw.brand_color_desc = payload.brand_color_desc.strip() or None
+    if payload.color_family is not None:
+        cf_obj = _resolve_color_family(db, payload.color_family)
+        cw.color_family_id = cf_obj.id if cf_obj else None
     if payload.hex_color is not None:
         norm_hex, lab_l, lab_a, lab_b = parse_and_normalize_hex(payload.hex_color)
         cw.hex_color = norm_hex
@@ -472,12 +523,19 @@ def update_colorway_admin_profile(
     db.commit()
     db.refresh(cw)
 
+    current_cf = (
+        db.scalar(select(ColorFamily.name).where(ColorFamily.id == cw.color_family_id))
+        if cw.color_family_id is not None
+        else None
+    )
+
     return {
         "id": cw.id,
         "sku": cw.sku,
         "brand_color_name": cw.brand_color_name,
         "brand_color_code": cw.brand_color_code,
         "brand_color_desc": cw.brand_color_desc,
+        "color_family": current_cf,
         "hex_color": cw.hex_color,
         "tags": updated_tags,
     }
