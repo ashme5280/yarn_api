@@ -92,6 +92,7 @@ def search_yarns(
     brand_color_name: str | None = None,
     color_desc: str | None = None,
     color_family: str | None = None,
+    undertone: str | None = None,
     tag: str | None = None,
     hex: str | None = None,
     limit: int = Query(default=100, ge=1, le=500),
@@ -163,6 +164,27 @@ def search_yarns(
     if color_family and color_family.strip():
         stmt = stmt.where(ColorFamily.name == color_family.strip())
 
+    if undertone and undertone.strip():
+        tone = undertone.strip().lower()
+        if tone == "red":
+            stmt = stmt.where(YarnColorway.lab_a.is_not(None), YarnColorway.lab_a > 10.0)
+        elif tone == "green":
+            stmt = stmt.where(YarnColorway.lab_a.is_not(None), YarnColorway.lab_a < -10.0)
+        elif tone == "yellow":
+            stmt = stmt.where(YarnColorway.lab_b.is_not(None), YarnColorway.lab_b > 10.0)
+        elif tone == "blue":
+            stmt = stmt.where(YarnColorway.lab_b.is_not(None), YarnColorway.lab_b < -10.0)
+        elif tone == "light":
+            stmt = stmt.where(YarnColorway.lab_l.is_not(None), YarnColorway.lab_l >= 72.0)
+        elif tone == "dark":
+            stmt = stmt.where(YarnColorway.lab_l.is_not(None), YarnColorway.lab_l <= 32.0)
+        elif tone == "muted":
+            stmt = stmt.where(
+                YarnColorway.lab_a.is_not(None),
+                YarnColorway.lab_b.is_not(None),
+                (YarnColorway.lab_a * YarnColorway.lab_a + YarnColorway.lab_b * YarnColorway.lab_b) <= 225.0,
+            )
+
     if tag and tag.strip():
         stmt = stmt.where(
             exists(
@@ -233,6 +255,30 @@ def search_yarns(
                 item[1].id,
             )
         )
+    elif undertone and undertone.strip():
+        tone = undertone.strip().lower()
+        if tone == "red":
+            scored.sort(key=lambda item: (item[1].lab_a is None, -(item[1].lab_a or 0.0), item[1].id))
+        elif tone == "green":
+            scored.sort(key=lambda item: (item[1].lab_a is None, item[1].lab_a or 0.0, item[1].id))
+        elif tone == "yellow":
+            scored.sort(key=lambda item: (item[1].lab_b is None, -(item[1].lab_b or 0.0), item[1].id))
+        elif tone == "blue":
+            scored.sort(key=lambda item: (item[1].lab_b is None, item[1].lab_b or 0.0, item[1].id))
+        elif tone == "light":
+            scored.sort(key=lambda item: (item[1].lab_l is None, -(item[1].lab_l or 0.0), item[1].id))
+        elif tone == "dark":
+            scored.sort(key=lambda item: (item[1].lab_l is None, item[1].lab_l or 0.0, item[1].id))
+        elif tone == "muted":
+            scored.sort(
+                key=lambda item: (
+                    item[1].lab_a is None or item[1].lab_b is None,
+                    ((item[1].lab_a or 0.0) ** 2 + (item[1].lab_b or 0.0) ** 2),
+                    item[1].id,
+                )
+            )
+        else:
+            scored.sort(key=lambda item: item[1].id)
     else:
         scored.sort(key=lambda item: item[1].id)
 

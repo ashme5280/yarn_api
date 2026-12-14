@@ -323,8 +323,21 @@
           <input type="text" id="color_desc" name="color_desc" placeholder="e.g. Reddish Purple, Tan" />
         </div>
         <div class="field">
-          <label for="color_family">Color Family</label>
-          <select id="color_family" name="color_family"><option value="">All Color Families</option></select>
+            <label for="color_family">Color Family</label>
+            <select id="color_family" name="color_family"><option value="">All Color Families</option></select>
+        </div>
+        <div class="field">
+            <label for="undertone">Undertone / Shade</label>
+            <select id="undertone" name="undertone">
+                <option value="">All Undertones / Shades</option>
+                <option value="red">Red-leaning (+a*)</option>
+                <option value="blue">Blue-leaning (-b*)</option>
+                <option value="yellow">Yellow-leaning (+b*)</option>
+                <option value="green">Green-leaning (-a*)</option>
+                <option value="light">White / Light (L* ≥ 72)</option>
+                <option value="dark">Black / Dark (L* ≤ 32)</option>
+                <option value="muted">Gray / Muted (Low Chroma)</option>
+            </select>
         </div>
         <div class="field">
           <label for="tag">Color Tag</label>
