@@ -51,6 +51,144 @@
       margin-bottom: 20px;
       box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
     }
+    .ai-panel {
+      background: linear-gradient(135deg, #ffffff 0%, #faf8fc 100%);
+      border-color: #d8cfe3;
+    }
+    .ai-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .ai-title {
+      margin: 0;
+      font-size: 1.08rem;
+      color: var(--text);
+    }
+    .ai-hint {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .ai-controls {
+      display: grid;
+      grid-template-columns: 1fr 110px auto;
+      gap: 10px;
+      align-items: end;
+    }
+    @media (max-width: 680px) {
+      .ai-controls {
+        grid-template-columns: 1fr;
+      }
+    }
+    .ai-summary {
+      margin: 14px 0 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+    .ai-slots-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .ai-slot-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .ai-dual-swatch {
+      display: flex;
+      height: 64px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ai-dual-swatch > div {
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      padding: 4px 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .ai-swatch-tag {
+      background: rgba(255, 255, 255, 0.88);
+      color: #1f1b24;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .ai-slot-body {
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ai-role {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+    }
+    .ai-yarn-name {
+      font-weight: 700;
+      color: var(--text);
+    }
+    .ai-yarn-meta {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .ai-rationale {
+      margin: 4px 0 0;
+      color: var(--text);
+      font-size: 0.82rem;
+      line-height: 1.35;
+    }
+    .ai-actions-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 14px;
+    }
+    .ai-preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .preset-chip {
+      appearance: none;
+      border: 1px solid #d0d5dd;
+      background: #ffffff;
+      color: #344054;
+      border-radius: 999px;
+      padding: 0.3rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .preset-chip:hover {
+      border-color: #6941c6;
+      background: #f9f5ff;
+      color: #42307d;
+    }
+    .preset-chip.is-active {
+      border-color: #6941c6;
+      background: #6941c6;
+      color: #ffffff;
+    }
     .compare-dock {
       position: fixed;
       bottom: 18px;
@@ -345,21 +483,21 @@
           <input type="text" id="color_desc" name="color_desc" placeholder="e.g. Reddish Purple, Tan" />
         </div>
         <div class="field">
-            <label for="color_family">Color Family</label>
-            <select id="color_family" name="color_family"><option value="">All Color Families</option></select>
+          <label for="color_family">Color Family</label>
+          <select id="color_family" name="color_family"><option value="">All Color Families</option></select>
         </div>
         <div class="field">
-            <label for="undertone">Undertone / Shade</label>
-            <select id="undertone" name="undertone">
-                <option value="">All Undertones / Shades</option>
-                <option value="red">Red-leaning (+a*)</option>
-                <option value="blue">Blue-leaning (-b*)</option>
-                <option value="yellow">Yellow-leaning (+b*)</option>
-                <option value="green">Green-leaning (-a*)</option>
-                <option value="light">White / Light (L* ≥ 72)</option>
-                <option value="dark">Black / Dark (L* ≤ 32)</option>
-                <option value="muted">Gray / Muted (Low Chroma)</option>
-            </select>
+          <label for="undertone">Undertone / Shade</label>
+          <select id="undertone" name="undertone">
+            <option value="">All Undertones / Shades</option>
+            <option value="red">Red-leaning (+a*)</option>
+            <option value="blue">Blue-leaning (-b*)</option>
+            <option value="yellow">Yellow-leaning (+b*)</option>
+            <option value="green">Green-leaning (-a*)</option>
+            <option value="light">White / Light (L* ≥ 72)</option>
+            <option value="dark">Black / Dark (L* ≤ 32)</option>
+            <option value="muted">Gray / Muted (Low Chroma)</option>
+          </select>
         </div>
         <div class="field">
           <label for="tag">Color Tag</label>
@@ -402,34 +540,96 @@
       </div>
     </form>
 
+    <section id="ai-palette-panel" class="panel ai-panel">
+      <div class="ai-header">
+        <h2 class="ai-title">AI Theme Palette Suggester</h2>
+        <span id="ai-filter-scope" class="ai-hint">
+          Uses current Brand, Weight, and Fiber filters when selected
+        </span>
+      </div>
+
+      <div class="ai-preset-chips" id="ai-preset-chips" role="group" aria-label="Theme presets">
+        <button type="button" class="preset-chip" data-theme="Autumn Cabin">Autumn Cabin</button>
+        <button type="button" class="preset-chip" data-theme="Pastel Nursery">Pastel Nursery</button>
+        <button type="button" class="preset-chip" data-theme="Coastal Cottage">Coastal Cottage</button>
+        <button type="button" class="preset-chip" data-theme="Botanical Garden">Botanical Garden</button>
+        <button type="button" class="preset-chip" data-theme="Retro Diner">Retro Diner</button>
+      </div>
+
+      <form id="ai-palette-form" class="ai-controls">
+        <div class="field">
+          <label for="ai-theme-input">Theme / Mood / Project Idea</label>
+          <input
+            type="text"
+            id="ai-theme-input"
+            name="theme"
+            placeholder="e.g. cozy autumn woodland cabin, vintage rose garden, coastal cottage"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="ai-color-count">Colors</label>
+          <select id="ai-color-count" name="count">
+            <option value="3">3 colors</option>
+            <option value="4">4 colors</option>
+            <option value="5" selected>5 colors</option>
+            <option value="6">6 colors</option>
+          </select>
+        </div>
+        <button type="submit" id="ai-generate-btn">Suggest Palette</button>
+      </form>
+
+      <div id="ai-palette-status" class="ai-hint" style="margin-top: 8px;"></div>
+
+      <div id="ai-palette-output" hidden>
+        <div id="ai-palette-summary" class="ai-summary"></div>
+        <div id="ai-slots-grid" class="ai-slots-grid"></div>
+        <div class="ai-actions-bar">
+          <a
+            id="ai-open-compare-btn"
+            href="/compare"
+            style="display:inline-flex; align-items:center; height:38px; padding:0 16px; border-radius:6px; background:var(--accent); color:#fff; font-size:0.9rem; font-weight:600; text-decoration:none;"
+          >
+            Compare Matched Yarns Side by Side →
+          </a>
+          <button type="button" id="ai-add-dock-btn" class="secondary">
+            Add to Selection Dock
+          </button>
+          <button type="button" id="ai-clear-btn" class="secondary">
+            Clear Suggestion
+          </button>
+        </div>
+      </div>
+    </section>
+
     <div class="table-wrap">
       <table>
-          <thead id="results-head">
-                    <tr>
-                      <th>Compare</th>
-                      <th>Swatch & Hex</th>
-                      <th>Delta E</th>
-                      <th>SKU</th>
-                      <th>Brand</th>
-                      <th>Product Name</th>
-                      <th>Brand Color Name</th>
-                      <th>Color Code</th>
-                      <th>Price</th>
-                      <th>Yarn Weight</th>
-                      <th>US Crochet Hook</th>
-                      <th>UK Crochet Hook</th>
-                      <th>Crochet Gauge</th>
-                      <th>US Knit Needle</th>
-                      <th>UK Knit Needle</th>
-                      <th>Knit Gauge</th>
-                      <th>Care Instructions</th>
-                      <th>Net Weight</th>
-                      <th>Length</th>
-                    </tr>
-                  </thead>
-                  <tbody id="results-body">
-                    <tr><td colspan="19" class="empty">Run a search or load results...</td></tr>
-                  </tbody>
+        <thead id="results-head">
+          <tr>
+            <th>Compare</th>
+            <th>Swatch & Hex</th>
+            <th>Delta E</th>
+            <th>SKU</th>
+            <th>Brand</th>
+            <th>Product Name</th>
+            <th>Brand Color Name</th>
+            <th>Color Code</th>
+            <th>Price</th>
+            <th>Yarn Weight</th>
+            <th>US Crochet Hook</th>
+            <th>UK Crochet Hook</th>
+            <th>Crochet Gauge</th>
+            <th>US Knit Needle</th>
+            <th>UK Knit Needle</th>
+            <th>Knit Gauge</th>
+            <th>Care Instructions</th>
+            <th>Net Weight</th>
+            <th>Length</th>
+          </tr>
+        </thead>
+        <tbody id="results-body">
+          <tr><td colspan="19" class="empty">Run a search or load results...</td></tr>
+        </tbody>
       </table>
     </div>
   </div>
@@ -476,6 +676,7 @@
       </form>
     </div>
   </div>
+
   <div id="compareDock" class="compare-dock" hidden>
     <div id="dockSwatches" class="dock-swatches"></div>
     <span id="dockCount" style="font-size:0.88rem; font-weight:600;">0 selected</span>
@@ -917,82 +1118,82 @@
     });
 
     function renderRows(results) {
-          if (!results.length) {
-            resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">No matching yarns found.</td></tr>`;
-            return;
-          }
+      if (!results.length) {
+        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">No matching yarns found.</td></tr>`;
+        return;
+      }
 
-          resultsBody.innerHTML = results.map((cw) => {
-            const line = cw.yarn_line || {};
-            const validHex = normalizeHex(cw.hex_color);
+      resultsBody.innerHTML = results.map((cw) => {
+        const line = cw.yarn_line || {};
+        const validHex = normalizeHex(cw.hex_color);
 
-            if (selectedCompareMap.has(cw.id) && validHex) {
-              selectedCompareMap.set(cw.id, validHex);
-            }
-            const isChecked = selectedCompareMap.has(cw.id) ? "checked" : "";
-            const compareCellHtml = `<td style="text-align:center;"><input type="checkbox" class="compare-cb" data-id="${esc(cw.id)}" data-hex="${esc(validHex || "#FFFFFF")}" ${isChecked} /></td>`;
-
-            const swatchHtml = validHex
-              ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex)}</span></span>`
-              : "-";
-
-            const adminCellHtml = isAdminUser
-              ? `<td><button type="button" class="secondary admin-edit-btn" data-colorway-id="${esc(cw.id)}">Edit</button></td>`
-              : "";
-
-            return `
-              <tr>
-                ${compareCellHtml}
-                <td>${swatchHtml}</td>
-                <td>${cw.delta_e !== null && cw.delta_e !== undefined ? cw.delta_e : "-"}</td>
-                <td>${esc(cw.sku)}</td>
-                <td>${esc(line.brand)}</td>
-                <td>${esc(line.product_name)}</td>
-                <td>${esc(cw.brand_color_name)}</td>
-                <td>${esc(cw.brand_color_code)}</td>
-                <td>${esc(fmtPrice(line))}</td>
-                <td>${esc(fmtWeight(line))}</td>
-                <td>${esc(line.us_crochet_hook)}</td>
-                <td>${esc(line.uk_crochet_hook)}</td>
-                <td>${esc(line.crochet_gauge)}</td>
-                <td>${esc(line.us_knitting_needle)}</td>
-                <td>${esc(line.uk_knitting_needle)}</td>
-                <td>${esc(line.knit_gauge)}</td>
-                <td>${esc(line.care_instructions)}</td>
-                <td>${esc(fmtNetWeight(line))}</td>
-                <td>${esc(fmtLength(line))}</td>
-                ${adminCellHtml}
-              </tr>
-            `;
-          }).join("");
+        if (selectedCompareMap.has(cw.id) && validHex) {
+          selectedCompareMap.set(cw.id, validHex);
         }
+        const isChecked = selectedCompareMap.has(cw.id) ? "checked" : "";
+        const compareCellHtml = `<td style="text-align:center;"><input type="checkbox" class="compare-cb" data-id="${esc(cw.id)}" data-hex="${esc(validHex || "#FFFFFF")}" ${isChecked} /></td>`;
 
-        async function runSearch(e) {
-          if (e) e.preventDefault();
-          statusText.textContent = "Searching...";
+        const swatchHtml = validHex
+          ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex)}</span></span>`
+          : "-";
 
-          const params = new URLSearchParams();
-          for (const [key, val] of new FormData(form).entries()) {
-            const trimmed = val.trim();
-            if (trimmed) params.append(key, trimmed);
-          }
-          params.set("limit", "100");
+        const adminCellHtml = isAdminUser
+          ? `<td><button type="button" class="secondary admin-edit-btn" data-colorway-id="${esc(cw.id)}">Edit</button></td>`
+          : "";
 
-          try {
-            const res = await fetch(`/yarns/search?${params.toString()}`);
-            const data = await res.json();
-            if (!res.ok) {
-              throw new Error(data.detail || "Search failed");
-            }
-            updateCatalogPalette(data.results || []);
-            renderRows(data.results || []);
-            syncCompareDock();
-            statusText.textContent = `Showing ${data.results.length} of ${data.total} match(es)`;
-          } catch (err) {
-            resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">Error: ${esc(err.message)}</td></tr>`;
-            statusText.textContent = "Search error";
-          }
+        return `
+          <tr>
+            ${compareCellHtml}
+            <td>${swatchHtml}</td>
+            <td>${cw.delta_e !== null && cw.delta_e !== undefined ? cw.delta_e : "-"}</td>
+            <td>${esc(cw.sku)}</td>
+            <td>${esc(line.brand)}</td>
+            <td>${esc(line.product_name)}</td>
+            <td>${esc(cw.brand_color_name)}</td>
+            <td>${esc(cw.brand_color_code)}</td>
+            <td>${esc(fmtPrice(line))}</td>
+            <td>${esc(fmtWeight(line))}</td>
+            <td>${esc(line.us_crochet_hook)}</td>
+            <td>${esc(line.uk_crochet_hook)}</td>
+            <td>${esc(line.crochet_gauge)}</td>
+            <td>${esc(line.us_knitting_needle)}</td>
+            <td>${esc(line.uk_knitting_needle)}</td>
+            <td>${esc(line.knit_gauge)}</td>
+            <td>${esc(line.care_instructions)}</td>
+            <td>${esc(fmtNetWeight(line))}</td>
+            <td>${esc(fmtLength(line))}</td>
+            ${adminCellHtml}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function runSearch(e) {
+      if (e) e.preventDefault();
+      statusText.textContent = "Searching...";
+
+      const params = new URLSearchParams();
+      for (const [key, val] of new FormData(form).entries()) {
+        const trimmed = val.trim();
+        if (trimmed) params.append(key, trimmed);
+      }
+      params.set("limit", "100");
+
+      try {
+        const res = await fetch(`/yarns/search?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Search failed");
         }
+        updateCatalogPalette(data.results || []);
+        renderRows(data.results || []);
+        syncCompareDock();
+        statusText.textContent = `Showing ${data.results.length} of ${data.total} match(es)`;
+      } catch (err) {
+        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">Error: ${esc(err.message)}</td></tr>`;
+        statusText.textContent = "Search error";
+      }
+    }
 
     document.getElementById("reset-btn").addEventListener("click", () => {
       form.reset();
@@ -1007,6 +1208,154 @@
       await loadLookups();
       await runSearch();
     })();
+
+    const aiForm = document.getElementById("ai-palette-form");
+    const aiThemeInput = document.getElementById("ai-theme-input");
+    const aiCountSelect = document.getElementById("ai-color-count");
+    const aiGenerateBtn = document.getElementById("ai-generate-btn");
+    const aiStatusEl = document.getElementById("ai-palette-status");
+    const aiOutputEl = document.getElementById("ai-palette-output");
+    const aiSummaryEl = document.getElementById("ai-palette-summary");
+    const aiSlotsGridEl = document.getElementById("ai-slots-grid");
+    const aiOpenCompareBtn = document.getElementById("ai-open-compare-btn");
+    const aiAddDockBtn = document.getElementById("ai-add-dock-btn");
+    const aiClearBtn = document.getElementById("ai-clear-btn");
+    const presetChipsContainer = document.getElementById("ai-preset-chips");
+
+    let latestAiSlots = [];
+
+    function setActivePresetChip(themeValue) {
+      if (!presetChipsContainer) return;
+      const chips = presetChipsContainer.querySelectorAll(".preset-chip");
+      chips.forEach((chip) => {
+        const isMatch = chip.dataset.theme === themeValue;
+        chip.classList.toggle("is-active", isMatch);
+      });
+    }
+
+    if (presetChipsContainer && aiThemeInput) {
+      presetChipsContainer.addEventListener("click", (event) => {
+        const chip = event.target.closest(".preset-chip");
+        if (!chip) return;
+
+        const chosenTheme = chip.dataset.theme || "";
+        aiThemeInput.value = chosenTheme;
+        setActivePresetChip(chosenTheme);
+
+        if (aiForm) {
+          if (typeof aiForm.requestSubmit === "function") {
+            aiForm.requestSubmit();
+          } else {
+            aiForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+          }
+        }
+      });
+
+      aiThemeInput.addEventListener("input", () => {
+        setActivePresetChip(aiThemeInput.value.trim());
+      });
+    }
+
+    aiForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const theme = aiThemeInput.value.trim();
+      if (!theme) return;
+
+      const payload = {
+        theme,
+        count: Number(aiCountSelect.value) || 5,
+        brand: document.getElementById("brand")?.value.trim() || null,
+        weight: document.getElementById("weight")?.value.trim() || null,
+        fiber: document.getElementById("fiber")?.value.trim() || null,
+      };
+
+      aiGenerateBtn.disabled = true;
+      aiGenerateBtn.textContent = "Thinking...";
+      aiStatusEl.textContent = "Generating target colors and matching closest yarns...";
+
+      try {
+        const res = await fetch("/yarns/ai-palette", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Request failed (HTTP ${res.status})`);
+        }
+
+        latestAiSlots = data.slots || [];
+        const compareIds = data.compare_ids || latestAiSlots.map((s) => s.matched_yarn?.id).filter(Boolean);
+
+        aiSummaryEl.textContent = data.palette_summary || `Palette for "${data.theme}"`;
+        aiOpenCompareBtn.href = `/compare?ids=${compareIds.join(",")}`;
+
+        aiSlotsGridEl.innerHTML = latestAiSlots
+          .map((slot) => {
+            const yarn = slot.matched_yarn || {};
+            const line = yarn.yarn_line || {};
+            const targetHex = normalizeHex(slot.target_hex) || "#FFFFFF";
+            const matchedHex = normalizeHex(yarn.hex_color) || "#FFFFFF";
+            const deText =
+              slot.delta_e !== null && slot.delta_e !== undefined
+                ? `ΔE ${Number(slot.delta_e).toFixed(1)}`
+                : "";
+
+            return `
+              <div class="ai-slot-card">
+                <div class="ai-dual-swatch">
+                  <div style="background:${esc(targetHex)};" title="AI Target Hex">
+                    <span class="ai-swatch-tag">AI ${esc(targetHex)}</span>
+                  </div>
+                  <div style="background:${esc(matchedHex)};" title="Matched Catalog Yarn">
+                    <span class="ai-swatch-tag">Yarn ${esc(matchedHex)}</span>
+                  </div>
+                </div>
+                <div class="ai-slot-body">
+                  <div style="display:flex; justify-content:space-between; gap:6px; align-items:center;">
+                    <span class="ai-role">${esc(slot.role)}</span>
+                    <span class="ai-yarn-meta">${esc(deText)}</span>
+                  </div>
+                  <div class="ai-yarn-name">${esc(yarn.brand_color_name)}</div>
+                  <div class="ai-yarn-meta">
+                    ${esc(line.brand)} · ${esc(line.product_name)}
+                    ${line.weight_number ? ` · Wt ${esc(line.weight_number)}` : ""}
+                  </div>
+                  <p class="ai-rationale">${esc(slot.rationale)}</p>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        aiOutputEl.hidden = false;
+        aiStatusEl.textContent = `Matched ${latestAiSlots.length} colorway(s) via ${data.model || "OpenRouter"}.`;
+      } catch (err) {
+        aiStatusEl.textContent = `Error: ${err.message}`;
+      } finally {
+        aiGenerateBtn.disabled = false;
+        aiGenerateBtn.textContent = "Suggest Palette";
+      }
+    });
+
+    aiAddDockBtn.addEventListener("click", () => {
+      for (const slot of latestAiSlots) {
+        const yarn = slot.matched_yarn;
+        if (!yarn?.id) continue;
+        selectedCompareMap.set(Number(yarn.id), normalizeHex(yarn.hex_color) || "#FFFFFF");
+      }
+      syncCompareDock();
+      document.querySelectorAll(".compare-cb").forEach((cb) => {
+        cb.checked = selectedCompareMap.has(Number(cb.dataset.id));
+      });
+    });
+
+    aiClearBtn.addEventListener("click", () => {
+      latestAiSlots = [];
+      aiOutputEl.hidden = true;
+      aiStatusEl.textContent = "";
+      setActivePresetChip("");
+    });
   </script>
 </body>
 </html>
