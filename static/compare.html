@@ -3,500 +3,711 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Compare Yarn Colors — YarnAPI</title>
+  <title>YarnAPI — Compare Selected Yarns &amp; Share Palette</title>
   <style>
+    *, *::before, *::after { box-sizing: border-box; }
     :root {
-      --bg: #f5f6f8;
-      --card: #ffffff;
-      --surface-subtle: #faf9fb;
-      --text: #222026;
-      --muted: #5c5866;
-      --border: #e3e4e9;
-      --accent: #7c6992;
-      --accent-hover: #65537b;
+      --bg: #f6f5f2;
+      --surface: #ffffff;
+      --surface-subtle: #f0eee9;
+      --border: #dcd8ce;
+      --text: #1f2421;
+      --muted: #5c665f;
+      --accent: #2c5e4f;
+      --accent-hover: #21483c;
+      --accent-soft: #e6f0ec;
+      --danger-bg: #fdeaea;
+      --danger-border: #e5a3a3;
+      --danger-text: #8f1d1d;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
     }
-    * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 0 0 64px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 24px;
+      line-height: 1.5;
     }
-    .container { max-width: 1440px; margin: 0 auto; }
-    .topbar {
+
+    header.topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand-group {
+      display: flex;
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 20px;
     }
-    h1 { margin: 0 0 4px; font-size: 1.55rem; }
-    .subtitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    button, a.btn-link {
+
+    .brand-title {
+      font-size: 1.2rem;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .tier-badge {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      height: 36px;
-      padding: 0 14px;
-      border-radius: 6px;
-      border: 1px solid var(--accent);
-      background: var(--accent);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text);
+    }
+    .tier-badge.tier-member {
+      background: var(--accent-soft);
+      border-color: #9ec5b8;
+      color: var(--accent);
+    }
+    .tier-badge.tier-admin {
+      background: #232946;
+      border-color: #232946;
       color: #ffffff;
-      font: inherit;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 22px auto;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .muted { color: var(--muted); font-size: 0.9rem; }
+
+    button, .btn {
+      font-family: inherit;
       font-size: 0.88rem;
       font-weight: 600;
-      text-decoration: none;
-      cursor: pointer;
-    }
-    button:hover, a.btn-link:hover {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
-    }
-    button.secondary, a.btn-link.secondary {
-      background: var(--card);
+      padding: 7px 13px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
       color: var(--text);
-      border-color: var(--border);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
-    button.secondary:hover, a.btn-link.secondary:hover {
+    button:hover:not(:disabled), .btn:hover {
       background: var(--surface-subtle);
     }
-    button.mini {
-      height: 28px;
-      padding: 0 8px;
+    button.btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+    button.btn-sm {
+      padding: 4px 9px;
       font-size: 0.78rem;
     }
-    .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 18px;
-      margin-bottom: 20px;
-      box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
-    }
-    .panel-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
-    .panel-head h2 { margin: 0; font-size: 1.05rem; }
 
-    /* Edge-to-edge swatch strip */
-    .swatch-strip {
-      display: flex;
-      width: 100%;
-      min-height: 150px;
+    input {
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+    }
+    input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .yarn-card {
+      border: 1px solid var(--border);
       border-radius: 8px;
       overflow: hidden;
-      border: 1px solid rgba(34, 32, 38, 0.16);
-      gap: 0;
-      transition: gap 0.15s ease;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
     }
-    .swatch-strip.gapped {
-      gap: 10px;
-      background: transparent;
-      border: none;
+
+    .yarn-swatch-banner {
+      height: 84px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.12);
     }
-    .swatch-strip.gapped .strip-block {
-      border-radius: 8px;
-      border: 1px solid rgba(34, 32, 38, 0.16);
-    }
-    .strip-block {
-      flex: 1 1 0;
-      min-width: 120px;
+
+    .yarn-card-body {
       padding: 12px;
       display: flex;
       flex-direction: column;
-      justify-content: flex-end;
-      font-size: 0.82rem;
-    }
-    .strip-badge {
-      display: inline-block;
-      align-self: flex-start;
-      padding: 4px 8px;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, 0.88);
-      color: #1f1b24;
-      font-weight: 600;
-      line-height: 1.3;
+      gap: 6px;
+      flex: 1;
     }
 
-    /* Side-by-side comparison grid */
-    .compare-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
+    .share-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
     }
-    .yarn-card {
-      background: var(--card);
+
+    .gallery-box {
       border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
+      background: var(--surface-subtle);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+
+    .tag-search-row {
       display: flex;
-      flex-direction: column;
-      box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
-    }
-    .card-swatch {
-      height: 110px;
-      border-bottom: 1px solid var(--border);
-      position: relative;
-    }
-    .card-controls {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      display: flex;
-      gap: 4px;
-    }
-    .card-body { padding: 14px; flex: 1; }
-    .card-title { margin: 0 0 2px; font-size: 1.05rem; }
-    .card-sub { margin: 0 0 12px; font-size: 0.85rem; color: var(--muted); }
-    .spec-list {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      font-size: 0.84rem;
-    }
-    .spec-list li {
-      display: flex;
-      justify-content: space-between;
+      flex-wrap: wrap;
       gap: 8px;
-      padding: 6px 0;
-      border-top: 1px solid var(--border);
+      align-items: center;
+      margin: 10px 0;
     }
-    .spec-list li span:first-child { color: var(--muted); }
-    .spec-list li span:last-child { font-weight: 600; text-align: right; }
 
-    /* Pairwise Delta E matrix */
-    .table-wrap { overflow-x: auto; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.85rem;
-      white-space: nowrap;
-    }
-    th, td {
-      padding: 9px 12px;
+    .tag-chip-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
       border: 1px solid var(--border);
-      text-align: center;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
     }
-    th { background: var(--surface-subtle); font-weight: 700; }
-    th.row-head { text-align: left; }
-    .tiny-dot {
-      display: inline-block;
-      width: 14px;
-      height: 14px;
-      border-radius: 3px;
-      border: 1px solid rgba(0, 0, 0, 0.25);
-      vertical-align: middle;
-      margin-right: 6px;
+    .tag-chip-btn.selected {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
     }
-    .de-same { background: #f3f4f6; color: var(--muted); }
-    .de-close { background: #fef3c7; font-weight: 700; }
-    .de-mid { background: #ffffff; }
-    .de-high { background: #ede9fe; font-weight: 600; }
-    .empty-state {
-      text-align: center;
-      padding: 40px 20px;
-      color: var(--muted);
+
+    .status-msg {
+      margin-top: 10px;
+      font-size: 0.88rem;
     }
+    .status-msg.error { color: var(--danger-text); font-weight: 600; }
+    .status-msg.ok { color: var(--accent); font-weight: 600; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="topbar">
-      <div>
-        <h1>Side-by-Side Color Comparison</h1>
-        <p id="statusSubtitle" class="subtitle">Loading selected yarn colorways...</p>
-      </div>
-      <div class="btn-row">
-        <button type="button" id="toggleGapBtn" class="secondary">Add Spacing Between Swatches</button>
-        <button type="button" id="copyLinkBtn" class="secondary">Copy Shareable Link</button>
-        <button type="button" id="clearAllBtn" class="secondary">Clear Selection</button>
-        <a href="/" class="btn-link">← Back to Search</a>
-      </div>
+  <header class="topbar">
+    <div class="brand-group">
+      <h1 class="brand-title">YarnAPI — Compare Selected</h1>
+      <span id="tierBadge" class="tier-badge">Tier: Free</span>
     </div>
+    <div class="header-actions">
+      <a class="btn" href="/">Back to Search</a>
+      <a class="btn" id="headerGalleryLink" href="/palettes" style="display: none;">Community Gallery</a>
+      <button type="button" class="btn-sm" id="clearAllBtn">Clear Selection</button>
+    </div>
+  </header>
 
-    <div id="contentArea"></div>
-  </div>
+  <main class="container">
+    <section class="card" aria-label="Selected Yarn Comparison">
+      <div class="card-header">
+        <h2 class="card-title">Selected Yarn Colorways</h2>
+        <span id="compareCountLabel" class="muted">0 yarns</span>
+      </div>
+      <div id="compareCardsContainer" class="compare-grid">
+        <p class="muted">Loading selected yarns...</p>
+      </div>
+    </section>
+
+    <section class="card" id="compareShareSection" aria-label="Share or Publish Palette">
+      <div class="card-header">
+        <h2 class="card-title">Share Palette</h2>
+        <span class="muted">Creates a shareable palette link (and optionally lists it in the Community Gallery)</span>
+      </div>
+
+      <div class="share-row">
+        <input
+          type="text"
+          id="comparePaletteTitle"
+          placeholder="Palette title (e.g. Coastal Granny Throw)"
+          style="flex: 1 1 240px;"
+        />
+        <input
+          type="text"
+          id="comparePaletteDesc"
+          placeholder="Optional notes or project idea..."
+          style="flex: 2 1 300px;"
+        />
+      </div>
+
+      <div id="compareMemberGalleryOption" class="gallery-box" style="display: none;">
+        <label style="display: flex; align-items: flex-start; gap: 8px; font-weight: 600; cursor: pointer;">
+          <input type="checkbox" id="comparePublishGalleryCb" style="margin-top: 3px;" />
+          <div>
+            <div>Also list in Member &amp; Admin Community Gallery</div>
+            <div class="muted" style="font-weight: 400; font-size: 0.82rem;">
+              Unchecked = creates a private/direct share link only. Checked = creates the share link AND publishes this palette to the browsable Community Gallery.
+            </div>
+          </div>
+        </label>
+
+        <div id="compareTagPicker" style="display: none; margin-top: 12px;">
+          <div class="tag-search-row">
+            <input
+              type="search"
+              id="compareTagSearchInput"
+              placeholder="Search tags (e.g. coastal, sage, boho, mint)..."
+              aria-label="Search curated tags"
+              style="flex: 1 1 240px;"
+            />
+            <button type="button" class="btn-sm" id="compareClearTagSearchBtn">Clear Search</button>
+            <span id="compareSelectedTagsSummary" class="muted" style="font-size: 0.8rem;">0 tags selected</span>
+          </div>
+          <div id="compareTagChips"></div>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+        <button type="button" class="btn-primary" id="compareCreateShareBtn">Create Share Link</button>
+        <a class="btn" id="compareGalleryNavLink" href="/palettes" style="display: none;">Open Community Gallery</a>
+      </div>
+      <div id="compareShareResult" class="status-msg"></div>
+    </section>
+  </main>
 
   <script>
-    const STORAGE_KEY = "yarnapi_compare_ids";
-    const statusSubtitle = document.getElementById("statusSubtitle");
-    const contentArea = document.getElementById("contentArea");
-    const toggleGapBtn = document.getElementById("toggleGapBtn");
-    const copyLinkBtn = document.getElementById("copyLinkBtn");
-    const clearAllBtn = document.getElementById("clearAllBtn");
+    const COMPARE_STORAGE_KEY = "yarnapi_compare_ids";
+    const FALLBACK_CURATED_TAGS = [
+      "coastal", "autumn", "spring", "summer", "winter",
+      "pastel", "jewel", "earth", "monochrome", "retro", "boho"
+    ];
 
-    let currentItems = [];
-    let currentMatrix = {};
-    let isGapped = false;
+    let selectedIds = [];
+    let isMember = false;
+    let isAdmin = false;
+    let loadedTagGroups = [];
+    let tagSearchQuery = "";
+    const selectedCuratedTags = new Set();
 
-    function esc(val) {
-      if (val === null || val === undefined || val === "") return "-";
-      return String(val)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
-    function validHex(raw) {
-      if (!raw) return null;
-      const cleaned = raw.trim().replace(/^#/, "");
-      return /^[0-9A-Fa-f]{6}$/.test(cleaned) ? `#${cleaned.toUpperCase()}` : null;
-    }
+    function readInitialIds() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const fromQuery = (urlParams.get("ids") || "")
+        .split(",")
+        .map((x) => Number(x.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
 
-    function getInitialIds() {
-      const params = new URLSearchParams(window.location.search);
-      const fromUrl = params.get("ids");
-      if (fromUrl) {
-        const ids = fromUrl
-          .split(",")
-          .map((s) => Number(s.trim()))
-          .filter((n) => Number.isInteger(n) && n > 0);
-        if (ids.length) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
-          return ids;
-        }
+      if (fromQuery.length) {
+        const unique = [...new Set(fromQuery)];
+        localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(unique));
+        return unique;
       }
+
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        return Array.isArray(saved) ? saved : [];
-      } catch (_) {
+        const raw = JSON.parse(localStorage.getItem(COMPARE_STORAGE_KEY) || "[]");
+        return Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+      } catch {
         return [];
       }
     }
 
-    function syncIdsState(ids) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
-      const url = new URL(window.location.href);
-      if (ids.length) {
-        url.searchParams.set("ids", ids.join(","));
-      } else {
-        url.searchParams.delete("ids");
+    function saveIds(ids) {
+      selectedIds = [...new Set(ids)];
+      localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(selectedIds));
+      renderComparison();
+    }
+
+    function normalizeColorway(item) {
+      if (!item || typeof item !== "object") return null;
+      return {
+        id: Number(item.id),
+        brand_color_name: item.brand_color_name || item.color_name || item.name || `Colorway #${item.id}`,
+        hex_color: item.hex_color || item.hex || "",
+        sku: item.sku || "",
+        yarn_line: item.yarn_line || {
+          brand: item.brand || "",
+          product_name: item.product_name || item.yarn_line_name || "",
+          weight_number: item.weight_number || item.weight || null,
+          weight_name: item.weight_name || "",
+        },
+      };
+    }
+
+    async function fetchColorwayDetails(ids) {
+      try {
+        const searchRes = await fetch(`/yarns/search?ids=${encodeURIComponent(ids.join(","))}&include_hidden=true`);
+        if (searchRes.ok) {
+          const searchData = await searchRes.json();
+          const pool = Array.isArray(searchData)
+            ? searchData
+            : (searchData.results || searchData.items || searchData.colorways || []);
+          const byId = new Map();
+          for (const raw of pool) {
+            const norm = normalizeColorway(raw);
+            if (norm && Number.isFinite(norm.id) && ids.includes(norm.id)) {
+              byId.set(norm.id, norm);
+            }
+          }
+          if (byId.size === ids.length) {
+            return ids.map((id) => byId.get(id)).filter(Boolean);
+          }
+        }
+      } catch {
+        // Fall through
       }
-      window.history.replaceState({}, "", url.toString());
+
+      const candidatePaths = [
+        (id) => `/yarns/${id}`,
+        (id) => `/api/colorways/${id}`,
+        (id) => `/colorways/${id}`,
+      ];
+
+      const results = await Promise.all(
+        ids.map(async (id) => {
+          for (const buildPath of candidatePaths) {
+            try {
+              const res = await fetch(buildPath(id));
+              if (res.ok) {
+                const payload = await res.json();
+                const cw = payload.colorway || payload;
+                const norm = normalizeColorway(cw);
+                if (norm && Number.isFinite(norm.id)) return norm;
+              }
+            } catch {
+              // Try next candidate path
+            }
+          }
+          return null;
+        })
+      );
+
+      const found = results.filter(Boolean);
+      if (found.length) return found;
+
+      try {
+        const allRes = await fetch(`/yarns/search?limit=500&include_hidden=true`);
+        if (allRes.ok) {
+          const allData = await allRes.json();
+          const allPool = Array.isArray(allData)
+            ? allData
+            : (allData.results || allData.items || allData.colorways || []);
+          return allPool
+            .map(normalizeColorway)
+            .filter((cw) => cw && ids.includes(cw.id));
+        }
+      } catch {
+        // Ignore
+      }
+
+      return [];
     }
 
-    function deCellClass(val) {
-      if (val === null || val === undefined) return "de-mid";
-      if (val === 0) return "de-same";
-      if (val < 12) return "de-close";
-      if (val >= 35) return "de-high";
-      return "de-mid";
-    }
+    async function renderComparison() {
+      const container = document.getElementById("compareCardsContainer");
+      const label = document.getElementById("compareCountLabel");
+      label.textContent = `${selectedIds.length} yarn${selectedIds.length === 1 ? "" : "s"}`;
 
-    function renderComparison() {
-      if (!currentItems.length) {
-        statusSubtitle.textContent = "No yarns selected for comparison.";
-        contentArea.innerHTML = `
-          <div class="panel empty-state">
-            <p style="margin-top:0;">You haven't selected any yarns to compare yet.</p>
-            <a href="/" class="btn-link">Browse Yarns & Select Swatches</a>
+      if (!selectedIds.length) {
+        container.innerHTML = `<p class="muted">No yarns selected yet. Go back to <a href="/">Search</a> to select colorways to compare and share.</p>`;
+        return;
+      }
+
+      container.innerHTML = `<p class="muted">Loading ${selectedIds.length} yarn${selectedIds.length === 1 ? "" : "s"}...</p>`;
+      const yarns = await fetchColorwayDetails(selectedIds);
+
+      if (!yarns.length) {
+        container.innerHTML = `
+          <div class="muted">
+            Could not load details for IDs <code>${escapeHtml(selectedIds.join(", "))}</code>.
+            Check that your backend database tables are created and <code>GET /yarns/{id}</code> or <code>/yarns/search</code> is reachable.
           </div>
         `;
         return;
       }
 
-      statusSubtitle.textContent = `Comparing ${currentItems.length} colorway(s) side by side.`;
-
-      const stripHtml = currentItems
-        .map((cw) => {
-          const hex = validHex(cw.hex_color) || "#FFFFFF";
-          const line = cw.yarn_line || {};
-          return `
-            <div class="strip-block" style="background:${esc(hex)};">
-              <div class="strip-badge">
-                <div>${esc(cw.brand_color_name)}</div>
-                <div style="font-weight:400; font-size:0.75rem; color:#4b5563;">${esc(line.brand)} · ${esc(hex)}</div>
+      container.innerHTML = yarns.map((cw) => {
+        const hex = cw.hex_color || "#e5e7eb";
+        const line = cw.yarn_line || {};
+        const weightText = line.weight_number ? `Wt ${line.weight_number} (${line.weight_name || ""})` : (line.weight_name || "—");
+        return `
+          <article class="yarn-card">
+            <div class="yarn-swatch-banner" style="background:${escapeHtml(hex)};"></div>
+            <div class="yarn-card-body">
+              <div style="font-weight:700;">${escapeHtml(cw.brand_color_name)}</div>
+              <div class="muted">${escapeHtml(line.brand || "")} — ${escapeHtml(line.product_name || "")}</div>
+              <div class="muted">${escapeHtml(weightText)} · <code>${escapeHtml(hex)}</code></div>
+              <div class="muted">SKU: ${escapeHtml(cw.sku || "—")}</div>
+              <div style="margin-top:auto;padding-top:6px;">
+                <button type="button" class="btn-sm" onclick="removeCompareId(${cw.id})">Remove</button>
               </div>
             </div>
-          `;
-        })
-        .join("");
-
-      const cardsHtml = currentItems
-        .map((cw, idx) => {
-          const hex = validHex(cw.hex_color) || "#FFFFFF";
-          const line = cw.yarn_line || {};
-          const lab = cw.lab || {};
-          const labText =
-            lab.l !== null && lab.l !== undefined
-              ? `${Number(lab.l).toFixed(1)}, ${Number(lab.a).toFixed(1)}, ${Number(lab.b).toFixed(1)}`
-              : "-";
-          const weightText =
-            line.weight_number && line.weight_name
-              ? `${line.weight_number} (${line.weight_name})`
-              : line.weight_name || "-";
-          const lengthText = [
-            line.yards_length ? `${line.yards_length} yds` : null,
-            line.meters_length ? `${line.meters_length} m` : null,
-          ]
-            .filter(Boolean)
-            .join(" / ") || "-";
-
-          return `
-            <div class="yarn-card">
-              <div class="card-swatch" style="background:${esc(hex)};">
-                <div class="card-controls">
-                  ${idx > 0 ? `<button type="button" class="secondary mini" data-move="-1" data-idx="${idx}" title="Move left">←</button>` : ""}
-                  ${idx < currentItems.length - 1 ? `<button type="button" class="secondary mini" data-move="1" data-idx="${idx}" title="Move right">→</button>` : ""}
-                  <button type="button" class="secondary mini" data-remove-id="${cw.id}" title="Remove">✕</button>
-                </div>
-              </div>
-              <div class="card-body">
-                <h3 class="card-title">${esc(cw.brand_color_name)}</h3>
-                <p class="card-sub">${esc(line.brand)} — ${esc(line.product_name)}</p>
-                <ul class="spec-list">
-                  <li><span>Hex</span><span>${esc(hex)}</span></li>
-                  <li><span>CIELAB (L*, a*, b*)</span><span>${esc(labText)}</span></li>
-                  <li><span>Color Code / SKU</span><span>${esc(cw.brand_color_code)} / ${esc(cw.sku)}</span></li>
-                  <li><span>Color Family</span><span>${esc(cw.color_family)}</span></li>
-                  <li><span>Yarn Weight</span><span>${esc(weightText)}</span></li>
-                  <li><span>Crochet Hook (US / UK)</span><span>${esc(line.us_crochet_hook)} / ${esc(line.uk_crochet_hook)}</span></li>
-                  <li><span>Knit Needle (US / UK)</span><span>${esc(line.us_knitting_needle)} / ${esc(line.uk_knitting_needle)}</span></li>
-                  <li><span>Length</span><span>${esc(lengthText)}</span></li>
-                </ul>
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-
-      const matrixHeaders = currentItems
-        .map((cw) => {
-          const hex = validHex(cw.hex_color) || "#FFFFFF";
-          return `<th><span class="tiny-dot" style="background:${esc(hex)};"></span>${esc(cw.brand_color_name)}</th>`;
-        })
-        .join("");
-
-      const matrixRows = currentItems
-        .map((rowCw) => {
-          const rowHex = validHex(rowCw.hex_color) || "#FFFFFF";
-          const cells = currentItems
-            .map((colCw) => {
-              const val = currentMatrix?.[String(rowCw.id)]?.[String(colCw.id)];
-              const display = val !== null && val !== undefined ? Number(val).toFixed(2) : "-";
-              return `<td class="${deCellClass(val)}">${display}</td>`;
-            })
-            .join("");
-          return `
-            <tr>
-              <th class="row-head"><span class="tiny-dot" style="background:${esc(rowHex)};"></span>${esc(rowCw.brand_color_name)}</th>
-              ${cells}
-            </tr>
-          `;
-        })
-        .join("");
-
-      contentArea.innerHTML = `
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Palette Strip (Edge-to-Edge Contrast Check)</h2>
-            <span style="font-size:0.82rem; color:var(--muted);">Use ← / → on cards below to reorder adjacent colors</span>
-          </div>
-          <div id="swatchStrip" class="swatch-strip ${isGapped ? "gapped" : ""}">
-            ${stripHtml}
-          </div>
-        </div>
-
-        <div class="compare-grid">
-          ${cardsHtml}
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Pairwise Delta E (CIE76) Matrix</h2>
-            <span style="font-size:0.82rem; color:var(--muted);">Under 12 = very close shade · 35+ = strong contrast</span>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th class="row-head">Colorway</th>
-                  ${matrixHeaders}
-                </tr>
-              </thead>
-              <tbody>
-                ${matrixRows}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
+          </article>
+        `;
+      }).join("");
     }
 
-    async function loadComparison(ids) {
-      syncIdsState(ids);
-      if (!ids.length) {
-        currentItems = [];
-        currentMatrix = {};
-        renderComparison();
+    window.removeCompareId = function(id) {
+      saveIds(selectedIds.filter((x) => x !== id));
+    };
+
+    document.getElementById("clearAllBtn").addEventListener("click", () => saveIds([]));
+
+    function updateSelectedTagsSummary() {
+      const summary = document.getElementById("compareSelectedTagsSummary");
+      if (!summary) return;
+      const count = selectedCuratedTags.size;
+      if (!count) {
+        summary.textContent = "0 tags selected";
         return;
       }
+      const preview = Array.from(selectedCuratedTags).slice(0, 5).map((t) => `#${t}`).join(", ");
+      const extra = count > 5 ? ` +${count - 5} more` : "";
+      summary.textContent = `${count} selected: ${preview}${extra}`;
+    }
+
+    function renderTagChips() {
+      const chipsContainer = document.getElementById("compareTagChips");
+      const q = tagSearchQuery.trim().toLowerCase();
+
+      const sectionsHtml = loadedTagGroups.map((group) => {
+        const allGroupTags = group.tags || [];
+        const filteredTags = q
+          ? allGroupTags.filter((tag) => String(tag).toLowerCase().includes(q))
+          : allGroupTags;
+
+        const buttons = filteredTags
+          .map((tag) => {
+            const sel = selectedCuratedTags.has(tag) ? " selected" : "";
+            return `<button type="button" class="tag-chip-btn${sel}" data-cmp-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`;
+          })
+          .join("");
+
+        return `
+          <div style="width: 100%; margin-top: 8px;">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--muted); margin-bottom: 6px;">
+              ${escapeHtml(group.label)} (${filteredTags.length}${q ? ` of ${allGroupTags.length}` : ""})
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+              ${buttons || `<span class="muted" style="font-size: 0.8rem;">No matching tags in this group.</span>`}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      chipsContainer.innerHTML = sectionsHtml;
+
+      chipsContainer.querySelectorAll("[data-cmp-tag]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tag = btn.getAttribute("data-cmp-tag");
+          if (!tag) return;
+          if (selectedCuratedTags.has(tag)) {
+            selectedCuratedTags.delete(tag);
+            btn.classList.remove("selected");
+          } else {
+            selectedCuratedTags.add(tag);
+            btn.classList.add("selected");
+          }
+          updateSelectedTagsSummary();
+        });
+      });
+
+      updateSelectedTagsSummary();
+    }
+
+    async function loadCuratedTags() {
+      let groups = null;
+
+      for (const path of ["/api/palettes/tags", "/palettes/tags"]) {
+        try {
+          const res = await fetch(path);
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.groups) && data.groups.length) {
+              groups = data.groups;
+              break;
+            }
+            const flat = Array.isArray(data) ? data : (data.curated || data.tags || []);
+            if (flat.length) {
+              groups = [{ key: "curated", label: "Curated Tags", tags: flat }];
+              break;
+            }
+          }
+        } catch {
+          // Use fallback
+        }
+      }
+
+      loadedTagGroups = groups || [{ key: "curated", label: "Curated Tags", tags: FALLBACK_CURATED_TAGS }];
+      renderTagChips();
+    }
+
+    async function syncTier() {
+      const badge = document.getElementById("tierBadge");
+      const galleryOption = document.getElementById("compareMemberGalleryOption");
+      const galleryNavLink = document.getElementById("compareGalleryNavLink");
+      const headerGalleryLink = document.getElementById("headerGalleryLink");
+      const publishCb = document.getElementById("comparePublishGalleryCb");
+      const tagPicker = document.getElementById("compareTagPicker");
 
       try {
-        const res = await fetch(`/yarns/compare?ids=${encodeURIComponent(ids.join(","))}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        currentItems = data.items || [];
-        currentMatrix = data.matrix || {};
-        renderComparison();
-      } catch (err) {
-        statusSubtitle.textContent = `Error loading comparison: ${err.message}`;
+        const res = await fetch("/api/auth/tier");
+        if (res.ok) {
+          const info = await res.json();
+          const tier = info.tier || "free";
+          isMember = Boolean(info.is_member);
+          isAdmin = Boolean(info.is_admin);
+          badge.classList.remove("tier-member", "tier-admin");
+          if (tier === "admin") {
+            badge.textContent = "Tier: Admin";
+            badge.classList.add("tier-admin");
+          } else if (tier === "member") {
+            badge.textContent = "Tier: Member (the-knotty-club)";
+            badge.classList.add("tier-member");
+          } else {
+            badge.textContent = "Tier: Free";
+          }
+        }
+      } catch {
+        isMember = false;
+        isAdmin = false;
+      }
+
+      const canGallery = Boolean(isMember || isAdmin);
+      galleryOption.style.display = canGallery ? "block" : "none";
+      galleryNavLink.style.display = canGallery ? "inline-flex" : "none";
+      headerGalleryLink.style.display = canGallery ? "inline-flex" : "none";
+      if (canGallery) {
+        await loadCuratedTags();
+      } else {
+        publishCb.checked = false;
+        tagPicker.style.display = "none";
+        selectedCuratedTags.clear();
       }
     }
 
-    contentArea.addEventListener("click", (e) => {
-      const moveBtn = e.target.closest("[data-move]");
-      if (moveBtn) {
-        const idx = Number(moveBtn.dataset.idx);
-        const dir = Number(moveBtn.dataset.move);
-        const target = idx + dir;
-        if (target >= 0 && target < currentItems.length) {
-          const ids = currentItems.map((i) => i.id);
-          [ids[idx], ids[target]] = [ids[target], ids[idx]];
-          loadComparison(ids);
-        }
+    document.getElementById("compareTagSearchInput").addEventListener("input", (e) => {
+      tagSearchQuery = e.target.value || "";
+      renderTagChips();
+    });
+
+    document.getElementById("compareClearTagSearchBtn").addEventListener("click", () => {
+      tagSearchQuery = "";
+      document.getElementById("compareTagSearchInput").value = "";
+      renderTagChips();
+    });
+
+    document.getElementById("comparePublishGalleryCb").addEventListener("change", (e) => {
+      document.getElementById("compareTagPicker").style.display = e.target.checked ? "block" : "none";
+    });
+
+    document.getElementById("compareCreateShareBtn").addEventListener("click", async () => {
+      const resultEl = document.getElementById("compareShareResult");
+      const title = (document.getElementById("comparePaletteTitle").value || "").trim() || "Compared Yarn Palette";
+      const description = (document.getElementById("comparePaletteDesc").value || "").trim() || null;
+      const isPublicGallery = Boolean(document.getElementById("comparePublishGalleryCb").checked);
+
+      resultEl.className = "status-msg";
+      if (!selectedIds.length) {
+        resultEl.classList.add("error");
+        resultEl.textContent = "Select at least one yarn colorway before creating a share link.";
         return;
       }
 
-      const removeBtn = e.target.closest("[data-remove-id]");
-      if (removeBtn) {
-        const removeId = Number(removeBtn.dataset.removeId);
-        const ids = currentItems.map((i) => i.id).filter((id) => id !== removeId);
-        loadComparison(ids);
+      const items = selectedIds.map((cwId, idx) => ({
+        colorway_id: Number(cwId),
+        position: idx,
+        role_label: null,
+      }));
+
+      const res = await fetch("/api/palettes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          description,
+          items,
+          is_public_gallery: isPublicGallery,
+          tags: isPublicGallery ? Array.from(selectedCuratedTags) : [],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        resultEl.classList.add("error");
+        resultEl.textContent = data.detail || "Unable to share palette.";
+        return;
       }
+
+      const fullUrl = `${window.location.origin}${data.share_url}`;
+      resultEl.classList.add("ok");
+      resultEl.innerHTML = `
+        Share link created:
+        <a href="${escapeHtml(data.share_url)}" target="_blank" style="font-weight:700;color:var(--accent);">${escapeHtml(fullUrl)}</a>
+        ${isPublicGallery
+          ? ` &mdash; <strong>Also listed in</strong> <a href="/palettes" style="font-weight:700;color:var(--accent);">Community Gallery</a>.`
+          : ` &mdash; <em>Not</em> listed in the Community Gallery (direct share link only).`}
+      `;
     });
 
-    toggleGapBtn.addEventListener("click", () => {
-      isGapped = !isGapped;
-      toggleGapBtn.textContent = isGapped
-        ? "Remove Spacing (Edge-to-Edge)"
-        : "Add Spacing Between Swatches";
-      const strip = document.getElementById("swatchStrip");
-      if (strip) strip.classList.toggle("gapped", isGapped);
-    });
-
-    copyLinkBtn.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(window.location.href);
-      const orig = copyLinkBtn.textContent;
-      copyLinkBtn.textContent = "Copied!";
-      setTimeout(() => (copyLinkBtn.textContent = orig), 1500);
-    });
-
-    clearAllBtn.addEventListener("click", () => {
-      loadComparison([]);
-    });
-
-    loadComparison(getInitialIds());
+    (async function init() {
+      selectedIds = readInitialIds();
+      await syncTier();
+      await renderComparison();
+    })();
   </script>
 </body>
 </html>

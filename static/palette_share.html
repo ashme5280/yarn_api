@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shared Yarn Palette</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --surface: #ffffff;
+      --ink: #22201e;
+      --muted: #666059;
+      --border: #dfd8cd;
+      --accent: #3d5a4c;
+      --radius: 12px;
+      --shadow: 0 4px 18px rgba(34, 32, 30, 0.06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 36px auto;
+      padding: 0 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .swatches {
+      display: flex;
+      height: 120px;
+    }
+    .swatch {
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 8px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.82rem;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+    .content {
+      padding: 22px 24px;
+    }
+    .btn {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" id="shareCard">
+      <div class="content">Loading shared palette...</div>
+    </div>
+  </div>
+  <script>
+    const slug = window.location.pathname.split("/").filter(Boolean).pop();
+    function esc(v) {
+      return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+    (async () => {
+      const card = document.getElementById("shareCard");
+      const res = await fetch(`/api/palettes/share/${encodeURIComponent(slug)}`);
+      if (!res.ok) {
+        card.innerHTML = `<div class="content"><h2>Palette not found</h2><a class="btn" href="/">Back to Yarn Studio</a></div>`;
+        return;
+      }
+      const p = await res.json();
+      const items = p.items || [];
+      const swatches = items.map((i) => `<div class="swatch" style="background:${esc(i.hex_color || "#888")}">${esc(i.hex_color || "")}</div>`).join("");
+      const list = items.map((i) => `<li><strong>${esc(i.brand)}</strong> — ${esc(i.brand_color_name)} (${esc(i.hex_color || "")})</li>`).join("");
+      card.innerHTML = `
+        <div class="swatches">${swatches}</div>
+        <div class="content">
+          <h1 style="margin:0 0 6px;">${esc(p.title)}</h1>
+          <div style="color:var(--muted);font-size:0.88rem;margin-bottom:12px;">Shared by ${esc(p.creator_display_name || "Creator")}</div>
+          ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+          <ul>${list}</ul>
+          <a class="btn" href="/">Explore in Yarn Studio</a>
+        </div>
+      `;
+    })();
+  </script>
+</body>
+</html>

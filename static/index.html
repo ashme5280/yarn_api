@@ -284,6 +284,35 @@
       gap: 8px;
     }
 
+    .ai-share-panel {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-subtle);
+    }
+    .share-palette-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .tag-chip-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .tag-chip-btn.selected {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
     .table-wrap {
       overflow-x: auto;
     }
@@ -397,7 +426,8 @@
         <button type="button" class="btn-sm" id="viewAsFreeBtn" onclick="setAdminViewAs('free')">Free</button>
       </div>
       <a class="btn" href="/compare">Compare (<span id="headerCompareCount">0</span>)</a>
-      <button type="button" id="openMemberVerifyBtn">Verify the-knotty-club</button>
+      <a class="btn" id="headerGalleryLink" href="/palettes" style="display: none;">Community Gallery</a>
+      <button type="button" id="openMemberVerifyBtn">Verify Membership</button>
       <button type="button" id="openAdminLoginBtn">Admin Login</button>
       <button type="button" id="adminLogoutBtn" style="display: none;">Admin Logout</button>
     </div>
@@ -465,17 +495,17 @@
       </form>
     </section>
 
-    <!-- AI Theme Palette Suggester (Gated to Member 'the-knotty-club' & Admin) -->
+    <!-- AI Theme Palette Suggester (Gated to Member The Knotty Club & Admin) -->
     <section class="card" aria-label="AI Theme Palette Suggester">
       <div class="card-header">
         <h2 class="card-title">AI Theme Palette Suggester</h2>
-        <span class="muted">the-knotty-club Members &amp; Admin</span>
+        <span class="muted">The Knotty Club Members</span>
       </div>
 
       <div id="aiFreeGateNotice" class="gate-banner">
         <div>
           <strong>Member Feature:</strong> AI Theme Palette generation is available to
-          <strong>the-knotty-club</strong> members and admins. Free accounts can still search, match hex colors, and compare yarns.
+          <strong>The Knotty Club</strong> members and admins. Free accounts can still search, match hex colors, and compare yarns.
         </div>
         <button type="button" class="btn-primary btn-sm" id="gateVerifyClickBtn">Verify Member Email</button>
       </div>
@@ -554,7 +584,7 @@
 
   <!-- Member Tag Verification Dialog -->
   <dialog id="memberDialog">
-    <h3 style="margin-top: 0;">Verify the-knotty-club Membership</h3>
+    <h3 style="margin-top: 0;">Verify The Knotty Club Membership</h3>
     <p class="muted">Enter the email associated with your Shopify customer account to check for the <code>the-knotty-club</code> tag.</p>
     <form id="memberVerifyForm">
       <div class="field">
@@ -649,6 +679,8 @@
     let viewAsMode = null; // null | "member" | "free"
     let isMember = false;
     let currentRows = [];
+    let latestAiItems = [];
+    let curatedTagsCache = null;
 
     function getCompareIds() {
       try {
@@ -691,6 +723,7 @@
       const adminViewAsBar = document.getElementById("adminViewAsBar");
       const adminPreviewBanner = document.getElementById("adminPreviewBanner");
       const previewModeName = document.getElementById("previewModeName");
+      const headerGalleryLink = document.getElementById("headerGalleryLink");
 
       badge.classList.remove("tier-member", "tier-admin");
       if (currentTier === "admin") {
@@ -711,6 +744,7 @@
       aiThemeInput.disabled = !canUseAI;
       aiCountInput.disabled = !canUseAI;
       aiGenerateBtn.disabled = !canUseAI;
+      headerGalleryLink.style.display = canUseAI ? "inline-flex" : "none";
 
       adminPanel.style.display = isAdmin ? "block" : "none";
       adminColHeader.style.display = isAdmin ? "" : "none";
@@ -727,6 +761,10 @@
       adminPreviewBanner.style.display = isPreviewing ? "flex" : "none";
       if (isPreviewing) {
         previewModeName.textContent = viewAsMode === "member" ? "Member (the-knotty-club)" : "Free";
+      }
+
+      if (typeof window.syncAiShareTierUI === "function") {
+        window.syncAiShareTierUI();
       }
     }
 
@@ -934,8 +972,7 @@
       await refreshSessionState();
       if (data.has_the_knotty_club_tag) {
         msgEl.className = "status-msg ok";
-        msgEl.textContent = "Verified! the-knotty-club access is now active.";
-        setTimeout(() => memberDialog.close(), 700);
+        msgEl.textContent = "Verified! The Knotty Club access is now active.";
       } else {
         msgEl.className = "status-msg error";
         msgEl.textContent = "No active 'the-knotty-club' tag found for that email.";
@@ -985,17 +1022,207 @@
       await runSearch();
     });
 
+    async function ensureCuratedTags() {
+      if (Array.isArray(curatedTagsCache)) return curatedTagsCache;
+      try {
+        const res = await fetch("/api/palettes/tags");
+        if (!res.ok) return [];
+        const data = await res.json();
+        curatedTagsCache = Array.isArray(data.curated) ? data.curated : [];
+      } catch {
+        curatedTagsCache = [];
+      }
+      return curatedTagsCache;
+    }
+
+    function renderAiPaletteWithShare(themeText, data) {
+      const outEl = document.getElementById("aiPaletteOutput");
+      const slots = data.slots || [];
+      latestAiItems = slots
+        .map((s, idx) => {
+          const cwId = s.matched_yarn?.id || s.colorway_id || null;
+          if (!cwId) return null;
+          return {
+            colorway_id: Number(cwId),
+            position: idx,
+            role_label: s.role || null,
+          };
+        })
+        .filter((item) => Number.isFinite(item.colorway_id));
+
+      const canPublishGallery = Boolean(isMember || isAdmin);
+      const suggestedTitle = themeText ? `${themeText.trim()} Palette` : "AI Yarn Palette";
+
+      const slotsHtml = `<div class="palette-slots">${slots.map((s) => {
+        const y = s.matched_yarn || {};
+        const line = y.yarn_line || {};
+        return `
+          <div class="palette-slot">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--muted);">${escapeHtml(s.role || "Color")}</div>
+            <div class="swatch-row" style="margin: 6px 0;">
+              <span class="swatch-box" style="background:${escapeHtml(y.hex_color || s.target_hex || "#ccc")};"></span>
+              <div>
+                <div><strong>${escapeHtml(y.brand_color_name || s.suggested_name || "")}</strong></div>
+                <div class="muted">${escapeHtml(line.brand || "")} ${escapeHtml(line.product_name || "")} · ΔE ${escapeHtml(s.delta_e ?? "")}</div>
+              </div>
+            </div>
+            <div class="muted">${escapeHtml(s.rationale || "")}</div>
+          </div>
+        `;
+      }).join("")}</div>`;
+
+      const shareBoxHtml = latestAiItems.length ? `
+        <div id="aiGeneratedShareBox" class="ai-share-panel">
+          <div class="card-header" style="margin-bottom: 8px;">
+            <h3 class="card-title" style="font-size: 0.96rem;">Share or Publish This AI Palette</h3>
+            <span class="muted">${latestAiItems.length} matched colorway${latestAiItems.length === 1 ? "" : "s"}</span>
+          </div>
+          <div class="share-palette-row">
+            <input
+              type="text"
+              id="aiShareTitle"
+              value="${escapeHtml(suggestedTitle)}"
+              placeholder="Palette title"
+              style="flex: 1 1 220px;"
+            />
+            <input
+              type="text"
+              id="aiShareDesc"
+              placeholder="Optional project notes..."
+              style="flex: 2 1 260px;"
+            />
+          </div>
+          <div id="aiMemberGallerySection" style="display: ${canPublishGallery ? "block" : "none"}; margin-bottom: 10px;">
+            <label style="display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer;">
+              <input type="checkbox" id="aiPublishGalleryCb" />
+              <span>Make visible in Member &amp; Admin Community Gallery</span>
+            </label>
+            <div id="aiTagPicker" style="display: none; margin-top: 8px;">
+              <div style="font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-bottom: 6px;">
+                Select curated tags:
+              </div>
+              <div id="aiTagChips" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+            <button type="button" class="btn-primary" id="aiCreateShareLinkBtn">Create Share Link</button>
+            <a class="btn" id="aiGalleryLink" href="/palettes" style="display: ${canPublishGallery ? "inline-flex" : "none"};">Open Community Gallery</a>
+          </div>
+          <div id="aiShareResult" class="status-msg"></div>
+        </div>
+      ` : "";
+
+      outEl.innerHTML = slotsHtml + shareBoxHtml;
+      bindAiShareEvents();
+    }
+
+    function bindAiShareEvents() {
+      const shareBox = document.getElementById("aiGeneratedShareBox");
+      if (!shareBox) return;
+
+      const selectedTags = new Set();
+      const publishCb = document.getElementById("aiPublishGalleryCb");
+      const tagPicker = document.getElementById("aiTagPicker");
+      const chipsWrap = document.getElementById("aiTagChips");
+      const createBtn = document.getElementById("aiCreateShareLinkBtn");
+      const resultEl = document.getElementById("aiShareResult");
+
+      publishCb?.addEventListener("change", async () => {
+        if (!publishCb.checked) {
+          tagPicker.style.display = "none";
+          return;
+        }
+        tagPicker.style.display = "block";
+        const tags = await ensureCuratedTags();
+        chipsWrap.innerHTML = tags
+          .map((tag) => {
+            const active = selectedTags.has(tag) ? " selected" : "";
+            return `<button type="button" class="tag-chip-btn${active}" data-ai-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`;
+          })
+          .join("");
+
+        chipsWrap.querySelectorAll("[data-ai-tag]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const t = btn.getAttribute("data-ai-tag");
+            if (!t) return;
+            if (selectedTags.has(t)) {
+              selectedTags.delete(t);
+              btn.classList.remove("selected");
+            } else {
+              selectedTags.add(t);
+              btn.classList.add("selected");
+            }
+          });
+        });
+      });
+
+      createBtn?.addEventListener("click", async () => {
+        const title = (document.getElementById("aiShareTitle")?.value || "").trim() || "AI Yarn Palette";
+        const description = (document.getElementById("aiShareDesc")?.value || "").trim() || null;
+        const isPublicGallery = Boolean(publishCb?.checked);
+
+        resultEl.className = "status-msg";
+        if (!latestAiItems.length) {
+          resultEl.classList.add("error");
+          resultEl.textContent = "No matched yarn colorways in this palette to share.";
+          return;
+        }
+
+        const res = await fetch("/api/palettes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title,
+            description,
+            items: latestAiItems,
+            is_public_gallery: isPublicGallery,
+            tags: isPublicGallery ? Array.from(selectedTags) : [],
+          }),
+        });
+        const created = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          resultEl.classList.add("error");
+          resultEl.textContent = created.detail || "Unable to share palette.";
+          return;
+        }
+
+        const fullUrl = `${window.location.origin}${created.share_url}`;
+        resultEl.classList.add("ok");
+        resultEl.innerHTML = `
+          Share link ready (works for Free, Member &amp; Admin):
+          <a href="${escapeHtml(created.share_url)}" target="_blank" style="font-weight:700;color:var(--accent);">${escapeHtml(fullUrl)}</a>
+          ${isPublicGallery ? ` &mdash; Published to <a href="/palettes" style="font-weight:700;color:var(--accent);">Community Gallery</a>!` : ""}
+        `;
+      });
+    }
+
+    window.syncAiShareTierUI = function() {
+      const canGallery = Boolean(isMember || isAdmin);
+      const memberSec = document.getElementById("aiMemberGallerySection");
+      const galleryLink = document.getElementById("aiGalleryLink");
+      const publishCb = document.getElementById("aiPublishGalleryCb");
+      const tagPicker = document.getElementById("aiTagPicker");
+      if (memberSec) memberSec.style.display = canGallery ? "block" : "none";
+      if (galleryLink) galleryLink.style.display = canGallery ? "inline-flex" : "none";
+      if (!canGallery && publishCb) {
+        publishCb.checked = false;
+        if (tagPicker) tagPicker.style.display = "none";
+      }
+    };
+
     // AI Palette Generation
     document.getElementById("aiPaletteForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const msgEl = document.getElementById("aiStatusMsg");
       const outEl = document.getElementById("aiPaletteOutput");
+      const themeVal = document.getElementById("aiThemeInput").value.trim();
       msgEl.className = "status-msg";
       msgEl.textContent = "Generating palette...";
       outEl.innerHTML = "";
+      latestAiItems = [];
 
       const payload = {
-        theme: document.getElementById("aiThemeInput").value.trim(),
+        theme: themeVal,
         count: Number(document.getElementById("aiCountInput").value || 5),
         brand: document.getElementById("filterBrand").value || null,
         weight: document.getElementById("filterWeight").value || null,
@@ -1017,28 +1244,11 @@
       msgEl.className = "status-msg ok";
       msgEl.textContent = data.palette_summary || `Palette ready (${data.model || ""})`;
 
-      const slots = data.slots || [];
       if (data.compare_ids && data.compare_ids.length) {
         setCompareIds([...getCompareIds(), ...data.compare_ids]);
       }
 
-      outEl.innerHTML = `<div class="palette-slots">${slots.map((s) => {
-        const y = s.matched_yarn || {};
-        const line = y.yarn_line || {};
-        return `
-          <div class="palette-slot">
-            <div style="font-size: 0.78rem; font-weight: 700; color: var(--muted);">${escapeHtml(s.role || "Color")}</div>
-            <div class="swatch-row" style="margin: 6px 0;">
-              <span class="swatch-box" style="background:${escapeHtml(y.hex_color || s.target_hex || "#ccc")};"></span>
-              <div>
-                <div><strong>${escapeHtml(y.brand_color_name || s.suggested_name || "")}</strong></div>
-                <div class="muted">${escapeHtml(line.brand || "")} ${escapeHtml(line.product_name || "")} · ΔE ${escapeHtml(s.delta_e ?? "")}</div>
-              </div>
-            </div>
-            <div class="muted">${escapeHtml(s.rationale || "")}</div>
-          </div>
-        `;
-      }).join("")}</div>`;
+      renderAiPaletteWithShare(themeVal, data);
     });
 
     // Admin Add / Edit / Hide / Delete

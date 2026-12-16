@@ -19,6 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import DeclarativeBase, Session
 
+
 load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 
 DATABASE_URL = os.environ.get(
@@ -33,6 +34,18 @@ EXCEL_PATH = Path("LoopsandThreads.xlsx")
 # ---------------------------------------------------------------------------
 class Base(DeclarativeBase):
     pass
+
+
+import models.palettes
+
+
+def get_engine(database_url: str | None = None):
+    return create_engine(database_url or DATABASE_URL)
+
+
+def create_all_tables(database_url: str | None = None) -> None:
+    engine = get_engine(database_url)
+    Base.metadata.create_all(engine)
 
 
 class Brand(Base):
@@ -250,6 +263,78 @@ def hex_to_lab(hex_str: str | None) -> tuple[float | None, float | None, float |
     a = round(500 * (fx - fy), 4)
     b_val = round(200 * (fy - fz), 4)
     return L, a, b_val
+
+
+def parse_and_normalize_hex(raw_hex: str | None) -> tuple[str | None, float | None, float | None, float | None]:
+    if raw_hex is None or not str(raw_hex).strip():
+        return None, None, None, None
+    cleaned = str(raw_hex).strip().lstrip("#").upper()
+    if len(cleaned) != 6 or not re.fullmatch(r"[0-9A-F]{6}", cleaned):
+        raise ValueError(f"Invalid hex color '{raw_hex}'. Expected a 6-digit hex value like '#0F6B7A'.")
+    lab_l, lab_a, lab_b = hex_to_lab(cleaned)
+    return f"#{cleaned}", lab_l, lab_a, lab_b
+
+
+def get_or_create_brand_and_line(
+    db: Session,
+    brand_name: str,
+    product_name: str,
+) -> tuple[Brand, YarnLine]:
+    clean_brand = brand_name.strip()
+    clean_line = product_name.strip()
+
+    brand_obj = db.scalar(select(Brand).where(Brand.name.ilike(clean_brand)))
+    if not brand_obj:
+        brand_obj = Brand(name=clean_brand)
+        db.add(brand_obj)
+        db.flush()
+
+    line_obj = db.scalar(
+        select(YarnLine).where(
+            YarnLine.brand_id == brand_obj.id,
+            YarnLine.product_name.ilike(clean_line),
+        )
+    )
+    if not line_obj:
+        line_obj = YarnLine(brand_id=brand_obj.id, product_name=clean_line)
+        db.add(line_obj)
+        db.flush()
+
+    return brand_obj, line_obj
+
+
+def sync_colorway_tags(db: Session, colorway_id: int, desired_tags: list[str]) -> list[str]:
+    normalized = parse_excel_tags(desired_tags)
+
+    existing_links = db.scalars(
+        select(YarnColorwayTag).where(YarnColorwayTag.colorway_id == colorway_id)
+    ).all()
+
+    if not normalized:
+        for link in existing_links:
+            db.delete(link)
+        return []
+
+    tag_stmt = (
+        pg_insert(ColorTag)
+        .values([{"name": t} for t in normalized])
+        .on_conflict_do_nothing(index_elements=[ColorTag.name])
+    )
+    db.execute(tag_stmt)
+    db.flush()
+
+    tag_rows = db.scalars(select(ColorTag).where(ColorTag.name.in_(normalized))).all()
+    desired_tag_ids = {t.id for t in tag_rows}
+
+    for link in existing_links:
+        if link.tag_id not in desired_tag_ids:
+            db.delete(link)
+
+    existing_tag_ids = {link.tag_id for link in existing_links}
+    for tid in desired_tag_ids - existing_tag_ids:
+        db.add(YarnColorwayTag(colorway_id=colorway_id, tag_id=tid))
+
+    return normalized
 
 
 # ---------------------------------------------------------------------------
@@ -589,6 +674,15 @@ def import_yarns(excel_path: Path, database_url: str) -> None:
 
         session.commit()
         print(f"Successfully imported {len(yarn_rows)} rows from {excel_path.name}.")
+
+
+def get_engine(database_url: str | None = None):
+    return create_engine(database_url or DATABASE_URL)
+
+
+def create_all_tables(database_url: str | None = None) -> None:
+    engine = get_engine(database_url)
+    Base.metadata.create_all(engine)
 
 
 if __name__ == "__main__":

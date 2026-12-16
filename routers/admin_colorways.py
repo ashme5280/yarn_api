@@ -298,32 +298,72 @@ async def import_colorways_csv(
         )
 
     raw_bytes = await file.read()
-    text = raw_bytes.decode("utf-8-sig")
+    try:
+        text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw_bytes.decode("cp1252")
+
     reader = csv.DictReader(io.StringIO(text))
 
     created_count = 0
     updated_count = 0
     errors: list[dict[str, str | int]] = []
 
-    for row_num, row in enumerate(reader, start=2):
-        brand_val = (row.get("brand") or row.get("Brand") or "").strip()
-        line_val = (row.get("product_name") or row.get("Line") or "").strip()
-        name_val = (row.get("brand_color_name") or row.get("Color Name") or "").strip()
-        code_val = (row.get("brand_color_code") or row.get("Code") or "").strip() or None
-        raw_sku_val = (row.get("sku") or row.get("SKU") or "").strip() or None
-        upc_val = (row.get("upc") or row.get("UPC") or "").strip() or None
-        cf_raw = (
-            row.get("color_family")
-            or row.get("Color Family")
-            or row.get("color family")
-            or ""
-        ).strip()
-        hex_raw = (row.get("hex_color") or row.get("Hex") or "").strip()
-        desc_val = (
-            row.get("brand_color_desc") or row.get("Description") or ""
-        ).strip() or None
-        hidden_raw = row.get("is_hidden") or row.get("Hidden")
-        tags_raw = (row.get("tags") or row.get("Tags") or "").strip()
+    CSV_COLUMN_ALIASES = {
+        "productname": "product_name",
+        "brandcolorname": "brand_color_name",
+        "brandcolorcode": "brand_color_code",
+        "colordescription": "brand_color_desc",
+        "brandcolordesc": "brand_color_desc",
+        "colorfamily": "color_family",
+        "hexcolor": "hex_color",
+        "yarnweight": "yarn_weight",
+        "countryoforigin": "country_of_origin",
+        "netweightamount": "net_weight_amount",
+        "netweightunit": "net_weight_unit",
+        "yardslength": "yards_length",
+        "meterslength": "meters_length",
+        "fibertreatment": "fiber_treatment",
+        "careinstructions": "care_instructions",
+        "uscrochethook": "us_crochet_hook",
+        "ukcrochethook": "uk_crochet_hook",
+        "usknittingneedle": "us_knitting_needle",
+        "ukknittingneedle": "uk_knitting_needle",
+        "pricecurrency": "price_currency",
+        "priceamount": "price_amount",
+    }
+
+    def _canonicalize_csv_row(raw_row: dict) -> dict:
+        cleaned: dict = {}
+        for k, v in raw_row.items():
+            if k is None:
+                continue
+            key = k.strip().lower().replace(" ", "_")
+            target_key = CSV_COLUMN_ALIASES.get(key, key)
+            if target_key not in cleaned or not str(cleaned[target_key] or "").strip():
+                cleaned[target_key] = v
+        return cleaned
+
+    for row_num, raw_row in enumerate(reader, start=2):
+        row = _canonicalize_csv_row(raw_row)
+
+        brand_val = str(row.get("brand") or "").strip()
+        line_val = str(row.get("product_name") or row.get("line") or "").strip()
+        name_val = str(row.get("brand_color_name") or row.get("color_name") or "").strip()
+        code_val = str(row.get("brand_color_code") or row.get("code") or "").strip() or None
+        raw_sku_val = str(row.get("sku") or "").strip() or None
+        upc_val = str(row.get("upc") or "").strip() or None
+        cf_raw = str(row.get("color_family") or "").strip()
+        hex_raw = str(row.get("hex_color") or row.get("hex") or "").strip()
+        desc_val = str(row.get("brand_color_desc") or row.get("description") or "").strip() or None
+        hidden_raw = row.get("is_hidden") or row.get("hidden")
+
+        tag_parts: list[str] = []
+        for tag_key in ("tags", "colortags", "colortag1", "colortag2", "colortag3"):
+            val = row.get(tag_key)
+            if val is not None and str(val).strip():
+                tag_parts.extend(str(val).split(","))
+        tags_raw = ",".join(t.strip() for t in tag_parts if t and t.strip())
 
         if not (brand_val and line_val and name_val and hex_raw):
             errors.append(
@@ -363,7 +403,7 @@ async def import_colorways_csv(
             existing.lab_a = lab_a
             existing.lab_b = lab_b
             if hidden_raw is not None and str(hidden_raw).strip() != "":
-                existing.is_hidden = _parse_csv_bool(hidden_raw, existing.is_hidden)
+                existing.is_hidden = _parse_csv_bool(str(hidden_raw), existing.is_hidden)
             cw_id = existing.id
             updated_count += 1
         else:
@@ -379,7 +419,7 @@ async def import_colorways_csv(
                 lab_l=lab_l,
                 lab_a=lab_a,
                 lab_b=lab_b,
-                is_hidden=_parse_csv_bool(hidden_raw, False),
+                is_hidden=_parse_csv_bool(str(hidden_raw) if hidden_raw is not None else None, False),
             )
             db.add(new_cw)
             db.flush()

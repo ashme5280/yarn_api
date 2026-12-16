@@ -11,6 +11,8 @@ from deps import (
 from routers.admin_colorways import router as admin_colorways_router
 from routers.public import router as public_router
 from routers.shopify_auth import build_shopify_router, membership_router
+from routers.palettes import router as palettes_router
+
 
 app = FastAPI(title="YarnAPI")
 
@@ -77,4 +79,5 @@ def update_admin_view_as(
 app.include_router(public_router)
 app.include_router(admin_colorways_router)
 app.include_router(membership_router)
+app.include_router(palettes_router)
 app.include_router(build_shopify_router(require_admin))
