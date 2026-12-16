@@ -145,7 +145,7 @@ class YarnLineFiber(Base):
 class YarnColorway(Base):
     __tablename__ = "yarn_colorways"
     id = Column(Integer, primary_key=True)
-    yarn_line_id = Column(Integer, ForeignKey("yarn_lines.id", ondelete="CASCADE"), nullable=False)
+    yarn_line_id = Column(Integer, ForeignKey("yarn_lines.id", ondelete="CASCADE"), nullable=False, index=True)
     sku = Column(String(80), unique=True, nullable=False)
     upc = Column(String(40))
     brand_color_name = Column(String(120), nullable=False)
@@ -160,6 +160,13 @@ class YarnColorway(Base):
     lab_l = Column(Float)
     lab_a = Column(Float)
     lab_b = Column(Float)
+    is_hidden = Column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+        index=True,
+    )
 
 
 class YarnColorwayTag(Base):
@@ -191,7 +198,6 @@ def add_colorway_tags_preserving_existing(
     if not tags:
         return
 
-    # 1. Ensure each tag exists in ColorTag without failing on duplicates
     tag_stmt = (
         pg_insert(ColorTag)
         .values([{"name": t} for t in tags])
@@ -200,12 +206,10 @@ def add_colorway_tags_preserving_existing(
     db.execute(tag_stmt)
     db.flush()
 
-    # 2. Fetch IDs for all normalized tags in this row
     tag_ids = db.scalars(select(ColorTag.id).where(ColorTag.name.in_(tags))).all()
     if not tag_ids:
         return
 
-    # 3. Link tags to the colorway; DO NOTHING keeps any existing manual tags intact
     link_rows = [{"colorway_id": colorway_id, "tag_id": tid} for tid in tag_ids]
     link_stmt = (
         pg_insert(YarnColorwayTag)
@@ -558,16 +562,16 @@ def import_yarns(excel_path: Path, database_url: str) -> None:
                 "lab_a": lab_a,
                 "lab_b": lab_b,
             }
+            colorway_set = {k: v for k, v in colorway_vals.items() if k != "is_hidden"}
 
             cw_stmt = (
                 pg_insert(YarnColorway)
                 .values(**colorway_vals)
-                .on_conflict_do_update(index_elements=["sku"], set_=colorway_vals)
+                .on_conflict_do_update(index_elements=["sku"], set_=colorway_set)
                 .returning(YarnColorway.id)
             )
             colorway_id = session.execute(cw_stmt).scalar_one()
 
-            # Preserve manual tags and add any Excel tags without deleting existing links
             for slot in (1, 2, 3):
                 tag_name = row.get(f"colortag{slot}")
                 if tag_name and str(tag_name).strip():

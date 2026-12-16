@@ -3,14 +3,32 @@ import os
 import time
 from typing import Any
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/admin/shopify", tags=["admin-shopify"])
+membership_router = APIRouter(tags=["membership"])
 
 SHOPIFY_SHOP = os.environ.get("SHOPIFY_SHOP", "").strip()
 SHOPIFY_CLIENT_ID = os.environ.get("SHOPIFY_CLIENT_ID", "").strip()
 SHOPIFY_CLIENT_SECRET = os.environ.get("SHOPIFY_CLIENT_SECRET", "").strip()
 SHOPIFY_API_VERSION = os.environ.get("SHOPIFY_API_VERSION", "2026-10").strip()
+
+MEMBER_TAG = "the-knotty-club"
+
+CUSTOMER_TAGS_QUERY = """
+query FindCustomerTags($query: String!) {
+  customers(first: 5, query: $query) {
+    edges {
+      node {
+        id
+        email
+        tags
+      }
+    }
+  }
+}
+"""
 
 _shopify_token_cache: dict[str, Any] = {
     "access_token": None,
@@ -18,6 +36,18 @@ _shopify_token_cache: dict[str, Any] = {
     "scope": "",
 }
 _token_lock = asyncio.Lock()
+
+
+class VerifyMemberRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=255)
+
+
+def _normalize_tags(raw_tags: Any) -> set[str]:
+    if isinstance(raw_tags, list):
+        return {str(t).strip().lower() for t in raw_tags if str(t).strip()}
+    if isinstance(raw_tags, str):
+        return {t.strip().lower() for t in raw_tags.split(",") if t.strip()}
+    return set()
 
 
 async def get_shopify_admin_token(force_refresh: bool = False) -> str:
@@ -143,6 +173,47 @@ query SearchProducts($first: Int!, $query: String) {
   }
 }
 """
+
+
+@membership_router.post("/api/membership/verify-tag")
+async def verify_knotty_club_membership(
+    payload: VerifyMemberRequest,
+    request: Request,
+):
+    cleaned_email = payload.email.strip().lower()
+    data = await shopify_admin_graphql(
+        CUSTOMER_TAGS_QUERY,
+        variables={"query": f"email:{cleaned_email}"},
+    )
+    edges = (data.get("customers") or {}).get("edges") or []
+
+    matched_tags: set[str] = set()
+    for edge in edges:
+        node = edge.get("node") or {}
+        node_email = (node.get("email") or "").strip().lower()
+        if node_email == cleaned_email:
+            matched_tags.update(_normalize_tags(node.get("tags")))
+
+    has_club_tag = MEMBER_TAG in matched_tags
+    request.session["member_email"] = cleaned_email
+    request.session["member_tags"] = sorted(matched_tags)
+    request.session["is_knotty_club_member"] = has_club_tag
+
+    return {
+        "email": cleaned_email,
+        "has_the_knotty_club_tag": has_club_tag,
+        "tier": "admin" if request.session.get("is_admin") is True else ("member" if has_club_tag else "free"),
+    }
+
+
+@membership_router.post("/api/membership/clear")
+def clear_member_session(request: Request):
+    for key in ("member_email", "member_tags", "is_knotty_club_member"):
+        request.session.pop(key, None)
+    return {
+        "has_the_knotty_club_tag": False,
+        "tier": "admin" if request.session.get("is_admin") is True else "free",
+    }
 
 
 def build_shopify_router(require_admin_dep) -> APIRouter:

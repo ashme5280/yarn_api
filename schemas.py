@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class FiberBreakdown(BaseModel):
@@ -48,6 +48,7 @@ class YarnColorwayOut(BaseModel):
     is_solid: bool
     is_colorway: bool
     uses_dyelot: bool
+    is_hidden: bool = False
     style: str | None = None
     color_family: str | None = None
     hex_color: str | None = None
@@ -65,3 +66,39 @@ class ColorwaySearchResponse(BaseModel):
     offset: int
     target_hex: str | None = None
     results: list[YarnColorwayOut]
+
+
+class AdminColorwayCreate(BaseModel):
+    brand: str = Field(..., min_length=1, max_length=120)
+    product_name: str = Field(..., min_length=1, max_length=160)
+    brand_color_name: str = Field(..., min_length=1, max_length=120)
+    brand_color_code: str | None = Field(default=None, max_length=40)
+    sku: str | None = Field(default=None, max_length=80)
+    hex_color: str = Field(..., min_length=6, max_length=7)
+    is_hidden: bool = False
+    tags: list[str] = Field(default_factory=list)
+
+
+class AdminColorwayUpdate(BaseModel):
+    brand_color_name: str | None = Field(default=None, min_length=1, max_length=120)
+    brand_color_code: str | None = Field(default=None, max_length=40)
+    sku: str | None = Field(default=None, min_length=1, max_length=80)
+    hex_color: str | None = Field(default=None, min_length=6, max_length=7)
+    is_hidden: bool | None = None
+    tags: list[str] | None = None
+
+
+class AdminColorwayVisibility(BaseModel):
+    is_hidden: bool
+
+
+class AdminColorwayOut(BaseModel):
+    id: int
+    brand: str
+    product_name: str
+    sku: str
+    brand_color_name: str
+    brand_color_code: str | None
+    hex_color: str | None
+    is_hidden: bool
+    tags: list[str]

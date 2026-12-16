@@ -1,6 +1,7 @@
 import csv
 import hmac
 import io
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile, status
@@ -18,8 +19,9 @@ from deps import (
     sync_colorway_tags,
 )
 from import_yarns import Brand, ColorFamily, ColorTag, YarnColorway, YarnColorwayTag, YarnLine
+from schemas import AdminColorwayVisibility
 
-router = APIRouter()
+router = APIRouter(tags=["admin-colorways"])
 
 ADMIN_HTML_PATH = Path(__file__).resolve().parent.parent / "static/admin_colorways.html"
 
@@ -38,6 +40,7 @@ class ColorwayAdminCreate(BaseModel):
     brand_color_desc: str | None = None
     color_family: str | None = None
     hex_color: str = Field(..., min_length=6, max_length=7)
+    is_hidden: bool = False
     tags: list[str] = Field(default_factory=list)
 
 
@@ -45,9 +48,12 @@ class ColorwayAdminUpdate(BaseModel):
     brand_color_name: str | None = Field(default=None, min_length=1)
     brand_color_code: str | None = None
     brand_color_desc: str | None = None
+    sku: str | None = None
+    upc: str | None = None
     color_family: str | None = None
     hex_color: str | None = Field(default=None, min_length=6, max_length=7)
-    tags: list[str] = Field(default_factory=list)
+    is_hidden: bool | None = None
+    tags: list[str] | None = None
 
 
 def _resolve_color_family(db: Session, raw_name: str | None) -> ColorFamily | None:
@@ -65,6 +71,17 @@ def _resolve_color_family(db: Session, raw_name: str | None) -> ColorFamily | No
             detail=f"Invalid color family '{cleaned}'.",
         )
     return cf
+
+
+def _normalize_sku(raw_sku: str | None) -> str:
+    cleaned = (raw_sku or "").strip()
+    return cleaned if cleaned else f"MANUAL-{uuid.uuid4().hex[:10].upper()}"
+
+
+def _parse_csv_bool(raw_val: str | None, default: bool = False) -> bool:
+    if raw_val is None or not str(raw_val).strip():
+        return default
+    return str(raw_val).strip().upper() in {"TRUE", "1", "YES", "Y"}
 
 
 @router.get("/admin/colorways", response_class=HTMLResponse)
@@ -110,6 +127,7 @@ def admin_session_status(
 @router.get("/api/admin/colorways")
 def list_admin_colorways(
     q: str | None = None,
+    include_hidden: bool = True,
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
@@ -121,6 +139,9 @@ def list_admin_colorways(
         .join(Brand, YarnLine.brand_id == Brand.id)
         .outerjoin(ColorFamily, YarnColorway.color_family_id == ColorFamily.id)
     )
+    if not include_hidden:
+        base_stmt = base_stmt.where(YarnColorway.is_hidden.is_(False))
+
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         base_stmt = base_stmt.where(
@@ -156,6 +177,7 @@ def list_admin_colorways(
                 "brand_color_code": cw.brand_color_code,
                 "brand_color_desc": cw.brand_color_desc,
                 "hex_color": cw.hex_color,
+                "is_hidden": cw.is_hidden,
             }
             for cw, product_name, brand_name, color_family_name in rows
         ],
@@ -173,6 +195,14 @@ def create_colorway_admin_profile(
         db, payload.brand, payload.product_name
     )
     cf_obj = _resolve_color_family(db, payload.color_family)
+    sku_val = _normalize_sku(payload.sku)
+
+    existing_sku = db.scalar(select(YarnColorway).where(YarnColorway.sku == sku_val))
+    if existing_sku:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"A colorway with SKU '{sku_val}' already exists.",
+        )
 
     cw = YarnColorway(
         yarn_line_id=line_obj.id,
@@ -180,12 +210,13 @@ def create_colorway_admin_profile(
         brand_color_name=payload.brand_color_name.strip(),
         brand_color_code=(payload.brand_color_code or "").strip() or None,
         brand_color_desc=(payload.brand_color_desc or "").strip() or None,
-        sku=(payload.sku or "").strip() or None,
+        sku=sku_val,
         upc=(payload.upc or "").strip() or None,
         hex_color=norm_hex,
         lab_l=lab_l,
         lab_a=lab_a,
         lab_b=lab_b,
+        is_hidden=payload.is_hidden,
     )
     db.add(cw)
     db.flush()
@@ -205,6 +236,7 @@ def create_colorway_admin_profile(
         "brand_color_desc": cw.brand_color_desc,
         "color_family": cf_obj.name if cf_obj else None,
         "hex_color": cw.hex_color,
+        "is_hidden": cw.is_hidden,
         "tags": updated_tags,
     }
 
@@ -224,6 +256,7 @@ def download_colorways_template(_: bool = Depends(require_admin)):
             "color_family",
             "hex_color",
             "brand_color_desc",
+            "is_hidden",
             "tags",
         ]
     )
@@ -238,6 +271,7 @@ def download_colorways_template(_: bool = Depends(require_admin)):
             "white",
             "#F3EDE0",
             "Warm off-white staple",
+            "false",
             "neutral,cream",
         ]
     )
@@ -276,7 +310,7 @@ async def import_colorways_csv(
         line_val = (row.get("product_name") or row.get("Line") or "").strip()
         name_val = (row.get("brand_color_name") or row.get("Color Name") or "").strip()
         code_val = (row.get("brand_color_code") or row.get("Code") or "").strip() or None
-        sku_val = (row.get("sku") or row.get("SKU") or "").strip() or None
+        raw_sku_val = (row.get("sku") or row.get("SKU") or "").strip() or None
         upc_val = (row.get("upc") or row.get("UPC") or "").strip() or None
         cf_raw = (
             row.get("color_family")
@@ -288,6 +322,7 @@ async def import_colorways_csv(
         desc_val = (
             row.get("brand_color_desc") or row.get("Description") or ""
         ).strip() or None
+        hidden_raw = row.get("is_hidden") or row.get("Hidden")
         tags_raw = (row.get("tags") or row.get("Tags") or "").strip()
 
         if not (brand_val and line_val and name_val and hex_raw):
@@ -309,11 +344,11 @@ async def import_colorways_csv(
         brand_obj, line_obj = get_or_create_brand_and_line(db, brand_val, line_val)
 
         existing = None
-        if sku_val:
+        if raw_sku_val:
             existing = db.scalar(
                 select(YarnColorway).where(
                     YarnColorway.yarn_line_id == line_obj.id,
-                    YarnColorway.sku == sku_val,
+                    YarnColorway.sku == raw_sku_val,
                 )
             )
 
@@ -327,6 +362,8 @@ async def import_colorways_csv(
             existing.lab_l = lab_l
             existing.lab_a = lab_a
             existing.lab_b = lab_b
+            if hidden_raw is not None and str(hidden_raw).strip() != "":
+                existing.is_hidden = _parse_csv_bool(hidden_raw, existing.is_hidden)
             cw_id = existing.id
             updated_count += 1
         else:
@@ -336,12 +373,13 @@ async def import_colorways_csv(
                 brand_color_name=name_val,
                 brand_color_code=code_val,
                 brand_color_desc=desc_val,
-                sku=sku_val,
+                sku=_normalize_sku(raw_sku_val),
                 upc=upc_val,
                 hex_color=norm_hex,
                 lab_l=lab_l,
                 lab_a=lab_a,
                 lab_b=lab_b,
+                is_hidden=_parse_csv_bool(hidden_raw, False),
             )
             db.add(new_cw)
             db.flush()
@@ -414,6 +452,7 @@ def export_colorways_csv(
             "color_family",
             "hex_color",
             "brand_color_desc",
+            "is_hidden",
             "tags",
         ]
     )
@@ -430,6 +469,7 @@ def export_colorways_csv(
                 color_family_name or "",
                 cw.hex_color or "",
                 cw.brand_color_desc or "",
+                "true" if cw.is_hidden else "false",
                 ",".join(tags_by_cw.get(cw.id, [])),
             ]
         )
@@ -487,6 +527,7 @@ def get_colorway_admin_profile(
         "color_family": color_family_name,
         "available_color_families": available_color_families,
         "hex_color": cw.hex_color,
+        "is_hidden": cw.is_hidden,
         "tags": assigned_tags,
         "available_tags": available_tags,
     }
@@ -509,6 +550,12 @@ def update_colorway_admin_profile(
         cw.brand_color_code = payload.brand_color_code.strip() or None
     if payload.brand_color_desc is not None:
         cw.brand_color_desc = payload.brand_color_desc.strip() or None
+    if payload.sku is not None and payload.sku.strip():
+        cw.sku = payload.sku.strip()
+    if payload.upc is not None:
+        cw.upc = payload.upc.strip() or None
+    if payload.is_hidden is not None:
+        cw.is_hidden = payload.is_hidden
     if payload.color_family is not None:
         cf_obj = _resolve_color_family(db, payload.color_family)
         cw.color_family_id = cf_obj.id if cf_obj else None
@@ -519,7 +566,17 @@ def update_colorway_admin_profile(
         cw.lab_a = lab_a
         cw.lab_b = lab_b
 
-    updated_tags = sync_colorway_tags(db, cw.id, payload.tags)
+    updated_tags = (
+        sync_colorway_tags(db, cw.id, payload.tags)
+        if payload.tags is not None
+        else sorted(
+            db.scalars(
+                select(ColorTag.name)
+                .join(YarnColorwayTag, YarnColorwayTag.tag_id == ColorTag.id)
+                .where(YarnColorwayTag.colorway_id == cw.id)
+            ).all()
+        )
+    )
     db.commit()
     db.refresh(cw)
 
@@ -537,7 +594,31 @@ def update_colorway_admin_profile(
         "brand_color_desc": cw.brand_color_desc,
         "color_family": current_cf,
         "hex_color": cw.hex_color,
+        "is_hidden": cw.is_hidden,
         "tags": updated_tags,
+    }
+
+
+@router.post("/api/admin/colorways/{colorway_id}/hide")
+def set_colorway_hidden(
+    colorway_id: int,
+    payload: AdminColorwayVisibility,
+    db: Session = Depends(get_db),
+    _: bool = Depends(require_admin),
+):
+    """Hide or unhide a colorway from Free/Member tiers without deleting it."""
+    cw = db.scalar(select(YarnColorway).where(YarnColorway.id == colorway_id))
+    if not cw:
+        raise HTTPException(status_code=404, detail="Colorway not found")
+
+    cw.is_hidden = payload.is_hidden
+    db.commit()
+    db.refresh(cw)
+    return {
+        "id": cw.id,
+        "sku": cw.sku,
+        "brand_color_name": cw.brand_color_name,
+        "is_hidden": cw.is_hidden,
     }
 
 

@@ -3,392 +3,297 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YarnAPI Search & Color Matcher</title>
+  <title>YarnAPI — Search, Palette Suggester &amp; Catalog</title>
   <style>
+    *, *::before, *::after { box-sizing: border-box; }
     :root {
-      --bg: #f5f6f8;
-      --card: #ffffff;
-      --surface-subtle: #faf9fb;
-      --completed-bg: #f0edf3;
-      --text: #222026;
-      --muted: #5c5866;
-      --border: #e3e4e9;
-      --accent: #7c6992;
-      --accent-hover: #65537b;
-      --accent-pink: #d97b93;
-      --accent-gold: #c49a5a;
-    }
-    .admin-auth-btn {
-      padding: 0.35rem 0.7rem;
-      font-size: 0.85rem;
-      border-radius: 6px;
-      border: 1px solid #cbd5e1;
-      background: transparent;
-      color: inherit;
-      cursor: pointer;
+      --bg: #f6f5f2;
+      --surface: #ffffff;
+      --surface-subtle: #f0eee9;
+      --border: #dcd8ce;
+      --text: #1f2421;
+      --muted: #5c665f;
+      --accent: #2c5e4f;
+      --accent-hover: #21483c;
+      --accent-soft: #e6f0ec;
+      --warn-bg: #fdf4e4;
+      --warn-border: #e3bc78;
+      --warn-text: #7a4b00;
+      --preview-bg: #eef2ff;
+      --preview-border: #a5b4fc;
+      --preview-text: #273469;
+      --danger-bg: #fdeaea;
+      --danger-border: #e5a3a3;
+      --danger-text: #8f1d1d;
+      --hidden-badge-bg: #ece8df;
+      --hidden-badge-text: #4d483f;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
     }
 
-    .admin-auth-btn.is-signed-in {
-      border-color: #16a34a;
-      font-weight: 600;
-    }
-    * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 0 0 96px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 24px;
+      line-height: 1.5;
     }
-    .container { max-width: 1440px; margin: 0 auto; }
-    h1 { margin: 0 0 6px; font-size: 1.6rem; color: var(--text); }
-    .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
-    .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 20px;
-      margin-bottom: 20px;
-      box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
-    }
-    .ai-panel {
-      background: linear-gradient(135deg, #ffffff 0%, #faf8fc 100%);
-      border-color: #d8cfe3;
-    }
-    .ai-header {
+
+    header.topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
-      align-items: baseline;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 12px;
     }
-    .ai-title {
+
+    .brand-title {
+      font-size: 1.25rem;
+      font-weight: 700;
       margin: 0;
-      font-size: 1.08rem;
+      letter-spacing: -0.01em;
+    }
+
+    .tier-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
       color: var(--text);
     }
-    .ai-hint {
-      font-size: 0.84rem;
-      color: var(--muted);
+    .tier-badge.tier-member {
+      background: var(--accent-soft);
+      border-color: #9ec5b8;
+      color: var(--accent);
     }
-    .ai-controls {
-      display: grid;
-      grid-template-columns: 1fr 110px auto;
-      gap: 10px;
-      align-items: end;
+    .tier-badge.tier-admin {
+      background: #232946;
+      border-color: #232946;
+      color: #ffffff;
     }
-    @media (max-width: 680px) {
-      .ai-controls {
-        grid-template-columns: 1fr;
-      }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    .ai-summary {
-      margin: 14px 0 12px;
-      padding: 10px 12px;
-      border-radius: 6px;
+
+    .view-as-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       background: var(--surface-subtle);
       border: 1px solid var(--border);
-      font-size: 0.9rem;
-      color: var(--text);
-    }
-    .ai-slots-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-      margin-top: 12px;
-    }
-    .ai-slot-card {
-      background: var(--card);
-      border: 1px solid var(--border);
       border-radius: 8px;
-      overflow: hidden;
+      padding: 3px 6px;
+      font-size: 0.8rem;
+    }
+    .view-as-group .view-as-label {
+      color: var(--muted);
+      font-weight: 600;
+      padding: 0 4px;
+    }
+    .view-as-group button.active-view {
+      background: #232946;
+      color: #ffffff;
+      border-color: #232946;
+    }
+
+    .preview-banner {
+      background: var(--preview-bg);
+      border: 1px solid var(--preview-border);
+      color: var(--preview-text);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .container {
+      max-width: 1260px;
+      margin: 22px auto;
+      padding: 0 20px;
       display: flex;
       flex-direction: column;
+      gap: 20px;
     }
-    .ai-dual-swatch {
-      display: flex;
-      height: 64px;
-      border-bottom: 1px solid var(--border);
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
     }
-    .ai-dual-swatch > div {
-      flex: 1;
+
+    .card-header {
       display: flex;
-      align-items: flex-end;
-      padding: 4px 6px;
-      font-size: 0.72rem;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
       font-weight: 700;
     }
-    .ai-swatch-tag {
-      background: rgba(255, 255, 255, 0.88);
-      color: #1f1b24;
-      padding: 2px 5px;
-      border-radius: 4px;
+
+    .muted { color: var(--muted); font-size: 0.9rem; }
+
+    button, .btn {
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
-    .ai-slot-body {
-      padding: 10px 12px;
-      font-size: 0.84rem;
+    button:hover:not(:disabled), .btn:hover {
+      background: var(--surface-subtle);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    button.btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+    button.btn-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+    button.btn-danger:hover:not(:disabled) {
+      background: #f8d4d4;
+    }
+    button.btn-sm {
+      padding: 4px 9px;
+      font-size: 0.78rem;
+    }
+
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .grid-filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field {
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    .ai-role {
-      font-size: 0.74rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--accent);
-    }
-    .ai-yarn-name {
-      font-weight: 700;
-      color: var(--text);
-    }
-    .ai-yarn-meta {
-      color: var(--muted);
+    .field label {
       font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
     }
-    .ai-rationale {
-      margin: 4px 0 0;
-      color: var(--text);
-      font-size: 0.82rem;
-      line-height: 1.35;
-    }
-    .ai-actions-bar {
+
+    .gate-banner {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.9rem;
       display: flex;
-      gap: 8px;
       flex-wrap: wrap;
       align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .palette-slots {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
       margin-top: 14px;
     }
-    .ai-preset-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-      margin-top: 0.5rem;
-      margin-bottom: 0.75rem;
-    }
-    .preset-chip {
-      appearance: none;
-      border: 1px solid #d0d5dd;
-      background: #ffffff;
-      color: #344054;
-      border-radius: 999px;
-      padding: 0.3rem 0.75rem;
-      font-size: 0.82rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-    }
-    .preset-chip:hover {
-      border-color: #6941c6;
-      background: #f9f5ff;
-      color: #42307d;
-    }
-    .preset-chip.is-active {
-      border-color: #6941c6;
-      background: #6941c6;
-      color: #ffffff;
-    }
-    .preset-chip--custom {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      border-style: dashed;
-    }
-    .preset-chip-remove {
-      appearance: none;
-      border: none;
-      background: transparent;
-      color: inherit;
-      height: auto;
-      padding: 0 2px;
-      font-size: 0.9rem;
-      line-height: 1;
-      font-weight: 700;
-      cursor: pointer;
-      opacity: 0.7;
-    }
-    .preset-chip-remove:hover {
-      background: transparent;
-      border: none;
-      opacity: 1;
-    }
-    .compare-dock {
-      position: fixed;
-      bottom: 18px;
-      right: 24px;
-      z-index: 900;
-      background: var(--card);
+    .palette-slot {
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      box-shadow: 0 10px 25px rgba(34, 32, 38, 0.16);
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      border-radius: 8px;
+      padding: 10px;
+      background: var(--surface-subtle);
     }
-    .compare-dock[hidden] { display: none; }
-    .dock-swatches { display: flex; gap: 4px; }
-    .dock-dot {
-      width: 20px;
-      height: 20px;
-      border-radius: 4px;
-      border: 1px solid rgba(34, 32, 38, 0.25);
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px;
-    }
-    .field { display: flex; flex-direction: column; gap: 6px; }
-    label { font-size: 0.85rem; font-weight: 600; color: var(--text); }
-    select, input[type="text"] {
-      height: 38px;
-      padding: 0 10px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--card);
-      color: var(--text);
-      font-size: 0.92rem;
-    }
-    select:focus, input[type="text"]:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(124, 105, 146, 0.15);
-    }
-    .hex-field { position: relative; }
-    .hex-row { display: flex; gap: 8px; align-items: center; }
-    .hex-swatch-btn {
-      width: 38px;
-      height: 38px;
-      padding: 0;
-      border-radius: 6px;
-      border: 1px solid rgba(34, 32, 38, 0.22);
-      flex: 0 0 38px;
-      cursor: pointer;
-    }
-    .palette-popover {
-      display: none;
-      position: absolute;
-      top: calc(100% + 6px);
-      left: 0;
-      z-index: 30;
-      width: 280px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      box-shadow: 0 10px 25px rgba(34, 32, 38, 0.14);
-    }
-    .palette-popover.open { display: block; }
-    .palette-section-title {
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-      margin: 0 0 8px;
-    }
-    .palette-section-title:not(:first-child) { margin-top: 12px; }
-    .palette-grid {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 6px;
-    }
-    .palette-chip {
-      width: 100%;
-      aspect-ratio: 1 / 1;
+    .swatch-box {
+      width: 24px;
+      height: 24px;
       border-radius: 5px;
-      border: 1px solid rgba(34, 32, 38, 0.18);
-      cursor: pointer;
-      padding: 0;
-      transition: transform 0.12s ease;
+      border: 1px solid rgba(0,0,0,0.2);
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
     }
-    .palette-chip:hover {
-      transform: scale(1.08);
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-    }
-    .palette-footer {
+    .swatch-row {
       display: flex;
-      justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-top: 12px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
     }
-    .palette-custom-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--text);
-    }
-    .palette-clear-btn {
-      height: 28px;
-      padding: 0 10px;
-      font-size: 0.78rem;
-      border-radius: 5px;
-    }
-    input[type="color"] {
-      width: 42px;
-      height: 38px;
-      padding: 2px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--card);
-      cursor: pointer;
-    }
-    .actions {
-      margin-top: 16px;
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    button {
-      height: 38px;
-      padding: 0 18px;
-      border-radius: 6px;
-      border: 1px solid var(--accent);
-      background: var(--accent);
-      color: #ffffff;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background-color 0.18s ease, border-color 0.18s ease;
-    }
-    button:hover {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
-    }
-    button.secondary {
-      background: var(--surface-subtle);
-      color: var(--text);
-      border-color: var(--border);
-    }
-    button.secondary:hover {
-      background: var(--completed-bg);
-      border-color: #cfc8d8;
-    }
-    .status { font-size: 0.9rem; color: var(--muted); margin-left: auto; }
+
     .table-wrap {
       overflow-x: auto;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.86rem;
-      white-space: nowrap;
+      font-size: 0.88rem;
     }
     th, td {
-      padding: 10px 12px;
+      padding: 9px 10px;
       border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: middle;
@@ -396,1113 +301,888 @@
     th {
       background: var(--surface-subtle);
       font-weight: 700;
-      color: var(--text);
-      position: sticky;
-      top: 0;
-    }
-    tr:hover td { background: var(--surface-subtle); }
-    .swatch-cell { display: flex; align-items: center; gap: 8px; }
-    .hex-square {
-      width: 22px;
-      height: 22px;
-      border-radius: 4px;
-      border: 1px solid rgba(34, 32, 38, 0.2);
-      flex: 0 0 22px;
-      display: inline-block;
-    }
-    .empty { padding: 28px; text-align: center; color: var(--muted); }
-
-    /* Admin edit modal & controls */
-    .admin-edit-btn {
-      height: 28px;
-      padding: 0 10px;
       font-size: 0.8rem;
-      border-radius: 5px;
+      color: var(--muted);
+      white-space: nowrap;
     }
-    .modal-backdrop[hidden] {
-      display: none;
+    tr.is-hidden-row {
+      background: #faf8f3;
+      opacity: 0.82;
     }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(34, 32, 38, 0.45);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 1000;
-    }
-    .modal-card {
-      background: var(--card);
-      color: var(--text);
-      width: min(480px, 92vw);
-      padding: 20px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      box-shadow: 0 12px 32px rgba(34, 32, 38, 0.25);
-    }
-    .tag-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin: 10px 0 14px;
-      max-height: 180px;
-      overflow-y: auto;
-    }
-    .tag-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-subtle);
+    .hidden-pill {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
       border-radius: 999px;
-      font-size: 0.82rem;
-      cursor: pointer;
-      user-select: none;
-    }
-    .tag-pill input:checked + span {
+      font-size: 0.72rem;
       font-weight: 700;
-      color: var(--accent);
+      background: var(--hidden-badge-bg);
+      color: var(--hidden-badge-text);
+      border: 1px solid #cfc8b8;
+    }
+    .row-actions {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .status-msg {
+      margin-top: 10px;
+      font-size: 0.86rem;
+    }
+    .status-msg.error { color: var(--danger-text); font-weight: 600; }
+    .status-msg.ok { color: var(--accent); font-weight: 600; }
+
+    .selection-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 40;
+      font-size: 0.88rem;
+    }
+    .selection-dock button {
+      background: #ffffff;
+      color: var(--text);
+      border: none;
+    }
+
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      max-width: 520px;
+      width: calc(100% - 32px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+      background: var(--surface);
+      color: var(--text);
+    }
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.45);
+    }
+    .modal-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
     }
     .modal-actions {
       display: flex;
       justify-content: flex-end;
       gap: 8px;
-      margin-top: 16px;
+      margin-top: 14px;
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
-      <div>
-        <h1>YarnAPI Search</h1>
-        <p class="subtitle">Filter colorways by yarn specs or match closest hex colors via CIELAB Delta E.</p>
+  <header class="topbar">
+    <div class="brand-group">
+      <h1 class="brand-title">YarnAPI</h1>
+      <span id="tierBadge" class="tier-badge">Tier: Free</span>
+      <span id="memberStatusText" class="muted"></span>
+    </div>
+    <div class="header-actions">
+      <div id="adminViewAsBar" class="view-as-group" style="display: none;">
+        <span class="view-as-label">View as:</span>
+        <button type="button" class="btn-sm active-view" id="viewAsAdminBtn" onclick="setAdminViewAs(null)">Admin</button>
+        <button type="button" class="btn-sm" id="viewAsMemberBtn" onclick="setAdminViewAs('member')">Member</button>
+        <button type="button" class="btn-sm" id="viewAsFreeBtn" onclick="setAdminViewAs('free')">Free</button>
       </div>
-      <button id="adminAuthBtn" type="button" class="admin-auth-btn">
-        Admin Sign In
-      </button>
+      <a class="btn" href="/compare">Compare (<span id="headerCompareCount">0</span>)</a>
+      <button type="button" id="openMemberVerifyBtn">Verify the-knotty-club</button>
+      <button type="button" id="openAdminLoginBtn">Admin Login</button>
+      <button type="button" id="adminLogoutBtn" style="display: none;">Admin Logout</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Active Admin Preview Banner -->
+    <div id="adminPreviewBanner" class="preview-banner" style="display: none;">
+      <div>
+        <strong>Admin Preview Mode:</strong> You are currently viewing the catalog as
+        <strong id="previewModeName">Member</strong> (admin controls &amp; hidden colorways are simulated as hidden).
+      </div>
+      <button type="button" class="btn-sm btn-primary" onclick="setAdminViewAs(null)">Exit Preview (Back to Admin)</button>
     </div>
 
-    <form id="search-form" class="panel">
-      <div class="form-grid">
+    <!-- Search & Filter Section (Available on Free, Member, and Admin) -->
+    <section class="card" aria-label="Search Yarns">
+      <div class="card-header">
+        <h2 class="card-title">Search &amp; Match Yarn Colorways</h2>
+        <span id="searchSummary" class="muted">Ready</span>
+      </div>
+      <form id="searchForm" class="grid-filters">
         <div class="field">
-          <label for="brand">Brand</label>
-          <select id="brand" name="brand"><option value="">All Brands</option></select>
+          <label for="filterBrand">Brand</label>
+          <select id="filterBrand" name="brand"><option value="">All Brands</option></select>
         </div>
         <div class="field">
-          <label for="weight">Yarn Weight</label>
-          <select id="weight" name="weight"><option value="">All Weights</option></select>
+          <label for="filterWeight">Weight</label>
+          <select id="filterWeight" name="weight"><option value="">All Weights</option></select>
         </div>
         <div class="field">
-          <label for="fiber">Fiber Content</label>
-          <select id="fiber" name="fiber"><option value="">All Fibers</option></select>
+          <label for="filterFiber">Fiber</label>
+          <select id="filterFiber" name="fiber"><option value="">All Fibers</option></select>
         </div>
         <div class="field">
-          <label for="brand_color_name">Brand Color Name</label>
-          <input type="text" id="brand_color_name" name="brand_color_name" placeholder="e.g. Aniversario, Ecru" />
+          <label for="filterColorFamily">Color Family</label>
+          <select id="filterColorFamily" name="color_family"><option value="">All Families</option></select>
         </div>
         <div class="field">
-          <label for="color_desc">Color Description</label>
-          <input type="text" id="color_desc" name="color_desc" placeholder="e.g. Reddish Purple, Tan" />
+          <label for="filterTag">Color Tag</label>
+          <select id="filterTag" name="tag"><option value="">All Tags</option></select>
         </div>
         <div class="field">
-          <label for="color_family">Color Family</label>
-          <select id="color_family" name="color_family"><option value="">All Color Families</option></select>
+          <label for="filterColorName">Color Name</label>
+          <input type="text" id="filterColorName" name="brand_color_name" placeholder="e.g. Periwinkle" />
         </div>
         <div class="field">
-          <label for="undertone">Undertone / Shade</label>
-          <select id="undertone" name="undertone">
-            <option value="">All Undertones / Shades</option>
-            <option value="red">Red-leaning (+a*)</option>
-            <option value="blue">Blue-leaning (-b*)</option>
-            <option value="yellow">Yellow-leaning (+b*)</option>
-            <option value="green">Green-leaning (-a*)</option>
-            <option value="light">White / Light (L* ≥ 72)</option>
-            <option value="dark">Black / Dark (L* ≤ 32)</option>
-            <option value="muted">Gray / Muted (Low Chroma)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="tag">Color Tag</label>
-          <select id="tag" name="tag"><option value="">All Color Tags</option></select>
-        </div>
-        <div class="field hex-field" id="hex-field">
-          <label for="hex">Hex Color (Delta E)</label>
-          <div class="hex-row">
-            <button
-              type="button"
-              id="palette-toggle"
-              class="hex-swatch-btn"
-              style="background: #8E5B7E;"
-              title="Open color palette"
-              aria-expanded="false"
-              aria-controls="palette-popover"
-            ></button>
-            <input type="text" id="hex" name="hex" placeholder="#8E5B7E" autocomplete="off" />
-          </div>
-          <div id="palette-popover" class="palette-popover" role="dialog" aria-label="Color Palette">
-            <p class="palette-section-title">Quick Shades</p>
-            <div id="preset-palette" class="palette-grid"></div>
-            <p class="palette-section-title">Catalog Swatches</p>
-            <div id="catalog-palette" class="palette-grid"></div>
-            <div class="palette-footer">
-              <label class="palette-custom-label">
-                <input type="color" id="hex_picker" value="#8e5b7e" style="width:26px;height:26px;padding:0;border:none;" />
-                <span>Custom</span>
-              </label>
-              <button type="button" id="clear-hex-btn" class="secondary palette-clear-btn">Clear Hex</button>
-            </div>
+          <label for="filterHex">Target Hex (ΔE)</label>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <input type="color" id="hexPicker" value="#5b7c99" style="width: 38px; padding: 2px; height: 34px;" />
+            <input type="text" id="filterHex" name="hex" placeholder="#5B7C99" maxlength="7" style="flex: 1;" />
           </div>
         </div>
-      </div>
-
-      <div class="actions">
-        <button type="submit">Search Yarns</button>
-        <button type="button" id="reset-btn" class="secondary">Reset Filters</button>
-        <span id="status-text" class="status">Loading lookups...</span>
-      </div>
-    </form>
-
-    <section id="ai-palette-panel" class="panel ai-panel">
-      <div class="ai-header">
-        <h2 class="ai-title">AI Theme Palette Suggester</h2>
-        <span id="ai-filter-scope" class="ai-hint">
-          Uses current Brand, Weight, and Fiber filters when selected
-        </span>
-      </div>
-
-      <div class="ai-preset-chips" id="ai-preset-chips" role="group" aria-label="Theme presets">
-        <button type="button" class="preset-chip" data-theme="Autumn Cabin">Autumn Cabin</button>
-        <button type="button" class="preset-chip" data-theme="Pastel Nursery">Pastel Nursery</button>
-        <button type="button" class="preset-chip" data-theme="Coastal Cottage">Coastal Cottage</button>
-        <button type="button" class="preset-chip" data-theme="Botanical Garden">Botanical Garden</button>
-        <button type="button" class="preset-chip" data-theme="Retro Diner">Retro Diner</button>
-        <span id="ai-custom-chips" style="display: contents;"></span>
-      </div>
-
-      <form id="ai-palette-form" class="ai-controls">
-        <div class="field">
-          <label for="ai-theme-input">Theme / Mood / Project Idea</label>
-          <input
-            type="text"
-            id="ai-theme-input"
-            name="theme"
-            placeholder="e.g. cozy autumn woodland cabin, vintage rose garden, coastal cottage"
-            required
-          />
-        </div>
-        <div class="field">
-          <label for="ai-color-count">Colors</label>
-          <select id="ai-color-count" name="count">
-            <option value="3">3 colors</option>
-            <option value="4">4 colors</option>
-            <option value="5" selected>5 colors</option>
-            <option value="6">6 colors</option>
+        <div class="field" id="adminIncludeHiddenWrap" style="display: none;">
+          <label for="filterIncludeHidden">Admin Visibility</label>
+          <select id="filterIncludeHidden" name="include_hidden">
+            <option value="true">Show Hidden Yarns</option>
+            <option value="false">Hide Hidden Yarns</option>
           </select>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button type="submit" id="ai-generate-btn">Suggest Palette</button>
-          <button type="button" id="ai-save-preset-btn" class="secondary">Save Preset</button>
+        <div class="field" style="flex-direction: row; gap: 8px; align-items: center;">
+          <button type="submit" class="btn-primary">Search</button>
+          <button type="button" id="resetFiltersBtn">Reset</button>
         </div>
       </form>
-
-      <div id="ai-palette-status" class="ai-hint" style="margin-top: 8px;"></div>
-
-      <div id="ai-palette-output" hidden>
-        <div id="ai-palette-summary" class="ai-summary"></div>
-        <div id="ai-slots-grid" class="ai-slots-grid"></div>
-        <div class="ai-actions-bar">
-          <a
-            id="ai-open-compare-btn"
-            href="/compare"
-            style="display:inline-flex; align-items:center; height:38px; padding:0 16px; border-radius:6px; background:var(--accent); color:#fff; font-size:0.9rem; font-weight:600; text-decoration:none;"
-          >
-            Compare Matched Yarns Side by Side →
-          </a>
-          <button type="button" id="ai-add-dock-btn" class="secondary">
-            Add to Selection Dock
-          </button>
-          <button type="button" id="ai-clear-btn" class="secondary">
-            Clear Suggestion
-          </button>
-        </div>
-      </div>
     </section>
 
-    <div class="table-wrap">
-      <table>
-        <thead id="results-head">
-          <tr>
-            <th>Compare</th>
-            <th>Swatch & Hex</th>
-            <th>Delta E</th>
-            <th>SKU</th>
-            <th>Brand</th>
-            <th>Product Name</th>
-            <th>Brand Color Name</th>
-            <th>Color Code</th>
-            <th>Price</th>
-            <th>Yarn Weight</th>
-            <th>US Crochet Hook</th>
-            <th>UK Crochet Hook</th>
-            <th>Crochet Gauge</th>
-            <th>US Knit Needle</th>
-            <th>UK Knit Needle</th>
-            <th>Knit Gauge</th>
-            <th>Care Instructions</th>
-            <th>Net Weight</th>
-            <th>Length</th>
-          </tr>
-        </thead>
-        <tbody id="results-body">
-          <tr><td colspan="19" class="empty">Run a search or load results...</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
+    <!-- AI Theme Palette Suggester (Gated to Member 'the-knotty-club' & Admin) -->
+    <section class="card" aria-label="AI Theme Palette Suggester">
+      <div class="card-header">
+        <h2 class="card-title">AI Theme Palette Suggester</h2>
+        <span class="muted">the-knotty-club Members &amp; Admin</span>
+      </div>
 
-  <div id="adminEditModal" class="modal-backdrop" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
-      <h3 id="editModalTitle" style="margin: 0;">Edit Colorway Profile</h3>
-      <p id="editModalSubtitle" style="margin: 4px 0 12px; font-size: 0.9rem; color: var(--muted);"></p>
-
-      <form id="adminEditForm">
-        <input type="hidden" id="editColorwayId" />
-
-        <div class="field" style="margin-bottom: 10px;">
-          <label for="editColorName">Color Name</label>
-          <input type="text" id="editColorName" required />
-        </div>
-
-        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-          <label for="editHexPicker" style="margin: 0;">Hex Swatch</label>
-          <input type="color" id="editHexPicker" />
-          <input type="text" id="editHexText" pattern="^#?[0-9A-Fa-f]{6}$" style="width: 115px;" />
-        </div>
-
+      <div id="aiFreeGateNotice" class="gate-banner">
         <div>
-          <label style="display: block; margin-bottom: 6px;">Color Tags</label>
-          <div id="editTagPills" class="tag-pills"></div>
+          <strong>Member Feature:</strong> AI Theme Palette generation is available to
+          <strong>the-knotty-club</strong> members and admins. Free accounts can still search, match hex colors, and compare yarns.
         </div>
+        <button type="button" class="btn-primary btn-sm" id="gateVerifyClickBtn">Verify Member Email</button>
+      </div>
 
-        <div class="field" style="margin-bottom: 10px;">
-          <label for="editNewTags">Add New Tags (comma-separated)</label>
-          <input
-            type="text"
-            id="editNewTags"
-            placeholder="e.g. dusty rose, vintage, heather"
-          />
+      <form id="aiPaletteForm" class="grid-filters" style="margin-top: 12px;">
+        <div class="field" style="grid-column: span 2;">
+          <label for="aiThemeInput">Theme / Mood / Project</label>
+          <input type="text" id="aiThemeInput" name="theme" placeholder="e.g. misty coastal morning, autumn barn quilt" required />
         </div>
-
-        <div id="editStatusMsg" style="font-size: 0.85rem; color: var(--muted); min-height: 1.2em;"></div>
-
-        <div class="modal-actions">
-          <button type="button" id="cancelEditBtn" class="secondary">Cancel</button>
-          <button type="submit" id="saveEditBtn">Save Changes</button>
+        <div class="field">
+          <label for="aiCountInput">Colors</label>
+          <select id="aiCountInput" name="count">
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5" selected>5</option>
+            <option value="6">6</option>
+          </select>
+        </div>
+        <div class="field">
+          <button type="submit" class="btn-primary" id="aiGenerateBtn">Generate Palette</button>
         </div>
       </form>
-    </div>
+      <div id="aiStatusMsg" class="status-msg"></div>
+      <div id="aiPaletteOutput"></div>
+    </section>
+
+    <!-- Admin Colorway Controls (Visible Only When Signed In as Admin and Not Previewing) -->
+    <section class="card" id="adminPanel" style="display: none;" aria-label="Admin Colorway Management">
+      <div class="card-header">
+        <h2 class="card-title">Admin Controls — Add, Hide/Unhide &amp; Delete Yarns</h2>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-primary" id="openAddColorwayBtn">+ Add Yarn Colorway</button>
+          <a class="btn" href="/admin/colorways">Full Admin Table</a>
+        </div>
+      </div>
+      <p class="muted" style="margin: 0;">
+        Hiding a colorway keeps it in the database while removing it from Free and the-knotty-club member searches. Deleting permanently removes it.
+      </p>
+      <div id="adminActionMsg" class="status-msg"></div>
+    </section>
+
+    <!-- Results Table -->
+    <section class="card" aria-label="Search Results">
+      <div class="card-header">
+        <h2 class="card-title">Colorway Results</h2>
+        <span id="resultCountLabel" class="muted">0 yarns</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Compare</th>
+              <th>Swatch</th>
+              <th>Colorway</th>
+              <th>Brand &amp; Line</th>
+              <th>Weight</th>
+              <th>SKU</th>
+              <th>ΔE</th>
+              <th id="adminColHeader" style="display: none;">Admin</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody">
+            <tr><td colspan="8" class="muted">Loading colorways...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Selection Dock -->
+  <div class="selection-dock" id="selectionDock">
+    <span><strong id="dockCount">0</strong> selected for comparison</span>
+    <a class="btn btn-sm" href="/compare" id="dockCompareLink">Compare Selected</a>
+    <button type="button" class="btn-sm" id="clearSelectionBtn">Clear</button>
   </div>
 
-  <div id="compareDock" class="compare-dock" hidden>
-    <div id="dockSwatches" class="dock-swatches"></div>
-    <span id="dockCount" style="font-size:0.88rem; font-weight:600;">0 selected</span>
-    <a id="openCompareLink" href="/compare" style="display:inline-flex; align-items:center; height:32px; padding:0 12px; border-radius:6px; background:var(--accent); color:#fff; font-size:0.85rem; font-weight:600; text-decoration:none;">Compare Side by Side →</a>
-    <button type="button" id="clearCompareBtn" class="secondary" style="height:32px; padding:0 10px; font-size:0.82rem;">Clear</button>
-  </div>
+  <!-- Member Tag Verification Dialog -->
+  <dialog id="memberDialog">
+    <h3 style="margin-top: 0;">Verify the-knotty-club Membership</h3>
+    <p class="muted">Enter the email associated with your Shopify customer account to check for the <code>the-knotty-club</code> tag.</p>
+    <form id="memberVerifyForm">
+      <div class="field">
+        <label for="memberEmailInput">Customer Email</label>
+        <input type="email" id="memberEmailInput" required placeholder="member@example.com" />
+      </div>
+      <div id="memberDialogMsg" class="status-msg"></div>
+      <div class="modal-actions">
+        <button type="button" id="clearMemberSessionBtn">Clear Member Session</button>
+        <button type="button" id="closeMemberDialogBtn">Close</button>
+        <button type="submit" class="btn-primary">Verify Tag</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Admin Passcode Dialog -->
+  <dialog id="adminLoginDialog">
+    <h3 style="margin-top: 0;">Admin Sign In</h3>
+    <form id="adminLoginForm">
+      <div class="field">
+        <label for="adminPasscodeInput">Admin Passcode</label>
+        <input type="password" id="adminPasscodeInput" required autocomplete="current-password" />
+      </div>
+      <div id="adminLoginMsg" class="status-msg"></div>
+      <div class="modal-actions">
+        <button type="button" id="closeAdminLoginBtn">Cancel</button>
+        <button type="submit" class="btn-primary">Sign In</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Add / Edit Colorway Dialog -->
+  <dialog id="colorwayFormDialog">
+    <h3 id="colorwayModalTitle" style="margin-top: 0;">Add Yarn Colorway</h3>
+    <form id="colorwayForm">
+      <input type="hidden" id="editColorwayId" />
+      <div class="modal-grid" id="createOnlyFields">
+        <div class="field">
+          <label for="cwBrand">Brand *</label>
+          <input type="text" id="cwBrand" required placeholder="e.g. Loops &amp; Threads" />
+        </div>
+        <div class="field">
+          <label for="cwProductName">Yarn Line *</label>
+          <input type="text" id="cwProductName" required placeholder="e.g. Impeccable" />
+        </div>
+      </div>
+      <div class="modal-grid">
+        <div class="field">
+          <label for="cwColorName">Color Name *</label>
+          <input type="text" id="cwColorName" required placeholder="e.g. Heather" />
+        </div>
+        <div class="field">
+          <label for="cwColorCode">Color Code</label>
+          <input type="text" id="cwColorCode" placeholder="e.g. 102" />
+        </div>
+        <div class="field">
+          <label for="cwSku">SKU</label>
+          <input type="text" id="cwSku" placeholder="Auto-generated if blank" />
+        </div>
+        <div class="field">
+          <label for="cwHex">Hex Color *</label>
+          <input type="text" id="cwHex" required placeholder="#7A8B99" maxlength="7" />
+        </div>
+        <div class="field">
+          <label for="cwColorFamily">Color Family</label>
+          <select id="cwColorFamily"><option value="">None</option></select>
+        </div>
+        <div class="field">
+          <label for="cwTags">Tags (comma-separated)</label>
+          <input type="text" id="cwTags" placeholder="heather, cool, neutral" />
+        </div>
+      </div>
+      <div class="field" style="margin-top: 6px;">
+        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+          <input type="checkbox" id="cwIsHidden" />
+          <span>Hide from Free &amp; Member tiers (keep in catalog for Admin)</span>
+        </label>
+      </div>
+      <div id="colorwayModalMsg" class="status-msg"></div>
+      <div class="modal-actions">
+        <button type="button" id="closeColorwayModalBtn">Cancel</button>
+        <button type="submit" class="btn-primary" id="saveColorwayBtn">Save Colorway</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
-    const BASE_COLUMN_COUNT = 19;
-    const form = document.getElementById("search-form");
-    const resultsHeadRow = document.querySelector("#results-head tr");
-    const resultsBody = document.getElementById("results-body");
-    const statusText = document.getElementById("status-text");
-    const hexField = document.getElementById("hex-field");
-    const hexInput = document.getElementById("hex");
-    const searchHexPicker = document.getElementById("hex_picker");
-    const paletteToggle = document.getElementById("palette-toggle");
-    const palettePopover = document.getElementById("palette-popover");
-    const presetPalette = document.getElementById("preset-palette");
-    const catalogPalette = document.getElementById("catalog-palette");
-    const clearHexBtn = document.getElementById("clear-hex-btn");
-    const adminAuthBtn = document.getElementById("adminAuthBtn");
+    const COMPARE_STORAGE_KEY = "yarnapi_compare_ids";
+    let currentTier = "free";
+    let isAdmin = false;
+    let isActualAdmin = false;
+    let viewAsMode = null; // null | "member" | "free"
+    let isMember = false;
+    let currentRows = [];
 
-    // Modal-specific controls (distinct names from search hex inputs)
-    const editModal = document.getElementById("adminEditModal");
-    const editForm = document.getElementById("adminEditForm");
-    const editHexPicker = document.getElementById("editHexPicker");
-    const editHexText = document.getElementById("editHexText");
-    const editStatusMsg = document.getElementById("editStatusMsg");
-    const saveEditBtn = document.getElementById("saveEditBtn");
-
-    let isAdminUser = false;
-
-    const PRESET_COLORS = [
-      { name: "Soft White", hex: "#F4F1EA" },
-      { name: "Ecru", hex: "#EAE2D3" },
-      { name: "Sand", hex: "#D6C3A5" },
-      { name: "Charcoal", hex: "#36393F" },
-      { name: "Cherry Red", hex: "#B2182B" },
-      { name: "Coral Pink", hex: "#E57373" },
-      { name: "Flamingo", hex: "#F29BB2" },
-      { name: "Plum / Aniversario", hex: "#8E5B7E" },
-      { name: "Lavender", hex: "#9E8FB2" },
-      { name: "Cobalt Blue", hex: "#2B5B84" },
-      { name: "Slate Blue", hex: "#4B6E8C" },
-      { name: "Cyan", hex: "#2A9D8F" },
-      { name: "Sage Green", hex: "#6B8E7B" },
-      { name: "Mustard / Gold", hex: "#D4A017" },
-    ];
-
-    function totalColumns() {
-      return isAdminUser ? BASE_COLUMN_COUNT + 1 : BASE_COLUMN_COUNT;
-    }
-
-    function syncAdminButton() {
-      if (!adminAuthBtn) return;
-      adminAuthBtn.textContent = isAdminUser ? "Admin: Signed In" : "Admin Sign In";
-      adminAuthBtn.classList.toggle("is-signed-in", isAdminUser);
-    }
-
-    function syncAdminHeaderColumn() {
-      const existingTh = resultsHeadRow.querySelector("th.admin-col");
-      if (isAdminUser && !existingTh) {
-        const th = document.createElement("th");
-        th.className = "admin-col";
-        th.textContent = "Admin";
-        resultsHeadRow.appendChild(th);
-      } else if (!isAdminUser && existingTh) {
-        existingTh.remove();
-      }
-    }
-
-    async function syncAdminSession() {
+    function getCompareIds() {
       try {
-        const res = await fetch("/api/admin/session", { credentials: "same-origin" });
-        isAdminUser = res.ok ? Boolean((await res.json()).is_admin) : false;
-      } catch (_) {
-        isAdminUser = false;
+        const raw = JSON.parse(localStorage.getItem(COMPARE_STORAGE_KEY) || "[]");
+        return Array.isArray(raw) ? raw.map(Number).filter(Number.isFinite) : [];
+      } catch {
+        return [];
       }
-      syncAdminButton();
-      syncAdminHeaderColumn();
     }
 
-    adminAuthBtn?.addEventListener("click", async () => {
-      if (isAdminUser) {
-        await fetch("/api/admin/logout", {
-          method: "POST",
-          credentials: "same-origin",
-        });
-        isAdminUser = false;
-        syncAdminButton();
-        syncAdminHeaderColumn();
-        await runSearch();
-        return;
+    function setCompareIds(ids) {
+      const unique = [...new Set(ids)];
+      localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(unique));
+      updateCompareUI();
+    }
+
+    function updateCompareUI() {
+      const ids = getCompareIds();
+      document.getElementById("headerCompareCount").textContent = String(ids.length);
+      document.getElementById("dockCount").textContent = String(ids.length);
+      const link = document.getElementById("dockCompareLink");
+      link.href = ids.length ? `/compare?ids=${ids.join(",")}` : "/compare";
+      document.querySelectorAll(".compare-cb").forEach((cb) => {
+        cb.checked = ids.includes(Number(cb.dataset.id));
+      });
+    }
+
+    function applyTierUI() {
+      const badge = document.getElementById("tierBadge");
+      const memberStatus = document.getElementById("memberStatusText");
+      const gateNotice = document.getElementById("aiFreeGateNotice");
+      const aiThemeInput = document.getElementById("aiThemeInput");
+      const aiCountInput = document.getElementById("aiCountInput");
+      const aiGenerateBtn = document.getElementById("aiGenerateBtn");
+      const adminPanel = document.getElementById("adminPanel");
+      const adminColHeader = document.getElementById("adminColHeader");
+      const adminIncludeHiddenWrap = document.getElementById("adminIncludeHiddenWrap");
+      const adminLoginBtn = document.getElementById("openAdminLoginBtn");
+      const adminLogoutBtn = document.getElementById("adminLogoutBtn");
+      const adminViewAsBar = document.getElementById("adminViewAsBar");
+      const adminPreviewBanner = document.getElementById("adminPreviewBanner");
+      const previewModeName = document.getElementById("previewModeName");
+
+      badge.classList.remove("tier-member", "tier-admin");
+      if (currentTier === "admin") {
+        badge.textContent = "Tier: Admin";
+        badge.classList.add("tier-admin");
+        memberStatus.textContent = "Full catalog + AI + Admin controls";
+      } else if (currentTier === "member") {
+        badge.textContent = isActualAdmin ? "Tier: Member (Admin Preview)" : "Tier: Member (the-knotty-club)";
+        badge.classList.add("tier-member");
+        memberStatus.textContent = "Search, Compare & AI Palette unlocked";
+      } else {
+        badge.textContent = isActualAdmin ? "Tier: Free (Admin Preview)" : "Tier: Free";
+        memberStatus.textContent = "Search & Compare included";
       }
 
-      const passcode = window.prompt("Enter admin passcode:");
-      if (!passcode) return;
+      const canUseAI = isMember || isAdmin;
+      gateNotice.style.display = canUseAI ? "none" : "flex";
+      aiThemeInput.disabled = !canUseAI;
+      aiCountInput.disabled = !canUseAI;
+      aiGenerateBtn.disabled = !canUseAI;
 
-      const res = await fetch("/api/admin/login", {
+      adminPanel.style.display = isAdmin ? "block" : "none";
+      adminColHeader.style.display = isAdmin ? "" : "none";
+      adminIncludeHiddenWrap.style.display = isAdmin ? "" : "none";
+      adminLoginBtn.style.display = isActualAdmin ? "none" : "";
+      adminLogoutBtn.style.display = isActualAdmin ? "" : "none";
+
+      adminViewAsBar.style.display = isActualAdmin ? "inline-flex" : "none";
+      document.getElementById("viewAsAdminBtn").classList.toggle("active-view", isActualAdmin && !viewAsMode);
+      document.getElementById("viewAsMemberBtn").classList.toggle("active-view", isActualAdmin && viewAsMode === "member");
+      document.getElementById("viewAsFreeBtn").classList.toggle("active-view", isActualAdmin && viewAsMode === "free");
+
+      const isPreviewing = isActualAdmin && (viewAsMode === "free" || viewAsMode === "member");
+      adminPreviewBanner.style.display = isPreviewing ? "flex" : "none";
+      if (isPreviewing) {
+        previewModeName.textContent = viewAsMode === "member" ? "Member (the-knotty-club)" : "Free";
+      }
+    }
+
+    async function refreshSessionState() {
+      try {
+        const res = await fetch("/api/auth/tier");
+        if (res.ok) {
+          const data = await res.json();
+          currentTier = data.tier || "free";
+          isMember = Boolean(data.is_member);
+          isAdmin = Boolean(data.is_admin);
+          isActualAdmin = Boolean(data.is_actual_admin ?? data.is_admin);
+          viewAsMode = data.view_as || null;
+        }
+      } catch {
+        currentTier = "free";
+        isMember = false;
+        isAdmin = false;
+        isActualAdmin = false;
+        viewAsMode = null;
+      }
+      applyTierUI();
+    }
+
+    window.setAdminViewAs = async function(targetViewAs) {
+      const res = await fetch("/api/admin/view-as", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ passcode }),
+        body: JSON.stringify({ view_as: targetViewAs }),
       });
-
-      if (!res.ok) {
-        window.alert("Invalid admin passcode.");
-        return;
-      }
-
-      await syncAdminSession();
+      if (!res.ok) return;
+      await refreshSessionState();
+      await loadLookups();
       await runSearch();
-    });
-
-    function normalizeHex(raw) {
-      if (!raw) return null;
-      const cleaned = raw.trim().replace(/^#/, "");
-      if (!/^[0-9A-Fa-f]{6}$/.test(cleaned)) return null;
-      return `#${cleaned.toUpperCase()}`;
-    }
-
-    function syncHexVisuals(rawHex, closePopover = false) {
-      const valid = normalizeHex(rawHex);
-      if (valid) {
-        paletteToggle.style.background = valid;
-        searchHexPicker.value = valid.toLowerCase();
-      } else {
-        paletteToggle.style.background = "#FFFFFF";
-      }
-      if (closePopover) {
-        palettePopover.classList.remove("open");
-        paletteToggle.setAttribute("aria-expanded", "false");
-      }
-    }
-
-    function renderPaletteGrid(container, swatches) {
-      container.innerHTML = "";
-      if (!swatches.length) {
-        container.innerHTML = `<span style="grid-column: 1 / -1; font-size: 0.78rem; color: var(--muted);">No swatches yet</span>`;
-        return;
-      }
-      swatches.forEach(({ name, hex }) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "palette-chip";
-        btn.style.background = hex;
-        btn.title = `${name} (${hex})`;
-        btn.setAttribute("aria-label", `${name} ${hex}`);
-        btn.addEventListener("click", () => {
-          hexInput.value = hex;
-          syncHexVisuals(hex, true);
-          runSearch();
-        });
-        container.appendChild(btn);
-      });
-    }
-
-    function updateCatalogPalette(results) {
-      const seen = new Set();
-      const swatches = [];
-      for (const cw of results || []) {
-        const valid = normalizeHex(cw.hex_color);
-        if (valid && !seen.has(valid)) {
-          seen.add(valid);
-          swatches.push({
-            name: cw.brand_color_name || valid,
-            hex: valid,
-          });
-        }
-        if (swatches.length >= 21) break;
-      }
-      renderPaletteGrid(catalogPalette, swatches);
-    }
-
-    renderPaletteGrid(presetPalette, PRESET_COLORS);
-
-    paletteToggle.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const isOpen = palettePopover.classList.toggle("open");
-      paletteToggle.setAttribute("aria-expanded", String(isOpen));
-    });
-
-    document.addEventListener("click", (e) => {
-      if (!hexField.contains(e.target)) {
-        palettePopover.classList.remove("open");
-        paletteToggle.setAttribute("aria-expanded", "false");
-      }
-    });
-
-    searchHexPicker.addEventListener("input", () => {
-      const upper = searchHexPicker.value.toUpperCase();
-      hexInput.value = upper;
-      syncHexVisuals(upper, false);
-    });
-
-    hexInput.addEventListener("input", () => {
-      syncHexVisuals(hexInput.value, false);
-    });
-
-    clearHexBtn.addEventListener("click", () => {
-      hexInput.value = "";
-      syncHexVisuals("", true);
-      runSearch();
-    });
-
-    // Admin edit modal logic
-    editHexPicker.addEventListener("input", () => {
-      editHexText.value = editHexPicker.value.toUpperCase();
-    });
-
-    editHexText.addEventListener("input", () => {
-      const valid = normalizeHex(editHexText.value);
-      if (valid) {
-        editHexPicker.value = valid.toLowerCase();
-      }
-    });
-
-    function renderTagCheckboxes(availableTags, assignedTags) {
-      const container = document.getElementById("editTagPills");
-      const selectedSet = new Set((assignedTags || []).map((t) => t.toLowerCase()));
-      const allNames = Array.from(
-        new Set([
-          ...(availableTags || []).map((t) => t.toLowerCase()),
-          ...selectedSet,
-        ])
-      ).sort();
-
-      container.innerHTML = allNames
-        .map((tag) => {
-          const checked = selectedSet.has(tag) ? "checked" : "";
-          return `
-            <label class="tag-pill">
-              <input type="checkbox" name="tag" value="${esc(tag)}" ${checked} />
-              <span>${esc(tag)}</span>
-            </label>
-          `;
-        })
-        .join("");
-    }
-
-    async function openColorwayEditor(colorwayId) {
-      editStatusMsg.textContent = "Loading profile...";
-      editModal.hidden = false;
-
-      try {
-        const res = await fetch(`/api/admin/colorways/${colorwayId}`, {
-          credentials: "same-origin",
-        });
-        if (!res.ok) {
-          throw new Error(`Failed to load colorway (${res.status})`);
-        }
-        const data = await res.json();
-
-        document.getElementById("editColorwayId").value = data.id;
-        document.getElementById("editModalTitle").textContent = `Edit: ${data.brand_color_name}`;
-        document.getElementById("editModalSubtitle").textContent =
-          `${data.brand} — ${data.product_name}${data.sku ? ` · SKU ${data.sku}` : ""}`;
-        document.getElementById("editColorName").value = data.brand_color_name || "";
-
-        const validHex = normalizeHex(data.hex_color) || "#808080";
-        editHexText.value = validHex;
-        editHexPicker.value = validHex.toLowerCase();
-
-        document.getElementById("editNewTags").value = "";
-        renderTagCheckboxes(data.available_tags || [], data.tags || []);
-        editStatusMsg.textContent = "";
-      } catch (err) {
-        editStatusMsg.textContent = err.message;
-      }
-    }
-
-    function closeColorwayEditor() {
-      editModal.hidden = true;
-    }
-
-    document.getElementById("cancelEditBtn").addEventListener("click", closeColorwayEditor);
-    editModal.addEventListener("click", (e) => {
-      if (e.target === editModal) closeColorwayEditor();
-    });
-
-    resultsBody.addEventListener("click", (e) => {
-      const btn = e.target.closest(".admin-edit-btn");
-      if (btn) {
-        openColorwayEditor(btn.dataset.colorwayId);
-      }
-    });
-
-    editForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const id = document.getElementById("editColorwayId").value;
-
-      const checkedTags = Array.from(
-        document.querySelectorAll('#editTagPills input[name="tag"]:checked')
-      ).map((el) => el.value);
-
-      const extraTags = document
-        .getElementById("editNewTags")
-        .value.split(",")
-        .map((t) => t.trim().toLowerCase())
-        .filter(Boolean);
-
-      const mergedTags = Array.from(new Set([...checkedTags, ...extraTags]));
-      const formattedHex = normalizeHex(editHexText.value);
-
-      saveEditBtn.disabled = true;
-      editStatusMsg.textContent = "Saving...";
-
-      try {
-        const res = await fetch(`/api/admin/colorways/${id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify({
-            brand_color_name: document.getElementById("editColorName").value.trim(),
-            hex_color: formattedHex,
-            tags: mergedTags,
-          }),
-        });
-        if (!res.ok) {
-          const errBody = await res.json().catch(() => ({}));
-          throw new Error(errBody.detail || `Save failed (${res.status})`);
-        }
-
-        closeColorwayEditor();
-        await loadLookups();
-        await runSearch();
-      } catch (err) {
-        editStatusMsg.textContent = err.message;
-      } finally {
-        saveEditBtn.disabled = false;
-      }
-    });
-
-    function populateSelect(id, items, formatter = (x) => ({ value: x, label: x })) {
-      const el = document.getElementById(id);
-      const currentValue = el.value;
-      el.querySelectorAll("option:not(:first-child)").forEach((opt) => opt.remove());
-      items.forEach((item) => {
-        const { value, label } = formatter(item);
-        const opt = document.createElement("option");
-        opt.value = value;
-        opt.textContent = label;
-        el.appendChild(opt);
-      });
-      if (currentValue) el.value = currentValue;
-    }
+    };
 
     async function loadLookups() {
-      try {
-        const res = await fetch("/lookups");
-        if (!res.ok) throw new Error("Failed to load lookups");
-        const data = await res.json();
-        populateSelect("brand", data.brands || []);
-        populateSelect("weight", data.weights || [], (w) => ({
-          value: String(w.number),
-          label: `${w.number} - ${w.name}`,
-        }));
-        populateSelect("fiber", data.fibers || []);
-        populateSelect("color_family", data.color_families || []);
-        populateSelect("tag", data.color_tags || []);
-        statusText.textContent = "Ready";
-      } catch (err) {
-        statusText.textContent = "Could not load /lookups";
-      }
+      const res = await fetch("/lookups");
+      if (!res.ok) return;
+      const data = await res.json();
+
+      const fillSelect = (id, items, mapItem) => {
+        const sel = document.getElementById(id);
+        const firstOpt = sel.options[0];
+        sel.innerHTML = "";
+        sel.appendChild(firstOpt);
+        for (const item of items || []) {
+          const { value, label } = mapItem(item);
+          const opt = document.createElement("option");
+          opt.value = value;
+          opt.textContent = label;
+          sel.appendChild(opt);
+        }
+      };
+
+      fillSelect("filterBrand", data.brands, (b) => ({ value: b, label: b }));
+      fillSelect("filterWeight", data.weights, (w) => ({
+        value: String(w.number),
+        label: `${w.number} — ${w.name}`,
+      }));
+      fillSelect("filterFiber", data.fibers, (f) => ({ value: f, label: f }));
+      fillSelect("filterColorFamily", data.color_families, (c) => ({ value: c, label: c }));
+      fillSelect("cwColorFamily", data.color_families, (c) => ({ value: c, label: c }));
+      fillSelect("filterTag", data.color_tags, (t) => ({ value: t, label: t }));
     }
 
-    function fmtPrice(line) {
-      if (line.msrp === null || line.msrp === undefined) return "-";
-      return line.currency ? `${line.currency} ${Number(line.msrp).toFixed(2)}` : Number(line.msrp).toFixed(2);
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
-    function fmtWeight(line) {
-      if (line.weight_number && line.weight_name) return `${line.weight_number} (${line.weight_name})`;
-      return line.weight_name || (line.weight_number ? String(line.weight_number) : "-");
-    }
+    function renderResults(rows) {
+      currentRows = rows;
+      const tbody = document.getElementById("resultsBody");
+      const compareIds = getCompareIds();
+      document.getElementById("resultCountLabel").textContent = `${rows.length} yarn${rows.length === 1 ? "" : "s"}`;
 
-    function fmtNetWeight(line) {
-      if (!line.net_weight_amount) return "-";
-      return `${line.net_weight_amount} ${line.net_weight_unit || ""}`.trim();
-    }
-
-    function fmtLength(line) {
-      const parts = [];
-      if (line.yards_length) parts.push(`${line.yards_length} yds`);
-      if (line.meters_length) parts.push(`${line.meters_length} m`);
-      return parts.length ? parts.join(" / ") : "-";
-    }
-
-    function esc(val) {
-      if (val === null || val === undefined || val === "") return "-";
-      return String(val)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-    }
-
-    const COMPARE_KEY = "yarnapi_compare_ids";
-    const compareDock = document.getElementById("compareDock");
-    const dockSwatches = document.getElementById("dockSwatches");
-    const dockCount = document.getElementById("dockCount");
-    const openCompareLink = document.getElementById("openCompareLink");
-    const clearCompareBtn = document.getElementById("clearCompareBtn");
-
-    let selectedCompareMap = new Map();
-    try {
-      const savedIds = JSON.parse(localStorage.getItem(COMPARE_KEY) || "[]");
-      savedIds.forEach((id) => selectedCompareMap.set(Number(id), "#FFFFFF"));
-    } catch (_) {}
-
-    function syncCompareDock() {
-      const ids = Array.from(selectedCompareMap.keys());
-      localStorage.setItem(COMPARE_KEY, JSON.stringify(ids));
-      compareDock.hidden = ids.length === 0;
-      dockCount.textContent = `${ids.length} selected`;
-      openCompareLink.href = `/compare?ids=${ids.join(",")}`;
-      dockSwatches.innerHTML = ids
-        .map((id) => `<span class="dock-dot" style="background:${esc(selectedCompareMap.get(id) || "#FFFFFF")};"></span>`)
-        .join("");
-    }
-
-    resultsBody.addEventListener("change", (e) => {
-      const cb = e.target.closest(".compare-cb");
-      if (!cb) return;
-      const id = Number(cb.dataset.id);
-      if (cb.checked) {
-        selectedCompareMap.set(id, cb.dataset.hex || "#FFFFFF");
-      } else {
-        selectedCompareMap.delete(id);
-      }
-      syncCompareDock();
-    });
-
-    clearCompareBtn.addEventListener("click", () => {
-      selectedCompareMap.clear();
-      document.querySelectorAll(".compare-cb").forEach((cb) => (cb.checked = false));
-      syncCompareDock();
-    });
-
-    function renderRows(results) {
-      if (!results.length) {
-        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">No matching yarns found.</td></tr>`;
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 8 : 7}" class="muted">No matching yarn colorways found.</td></tr>`;
         return;
       }
 
-      resultsBody.innerHTML = results.map((cw) => {
+      tbody.innerHTML = rows.map((cw) => {
+        const hex = cw.hex_color || "";
+        const checked = compareIds.includes(cw.id) ? "checked" : "";
+        const hiddenBadge = cw.is_hidden ? `<span class="hidden-pill">Hidden</span>` : "";
+        const rowClass = cw.is_hidden ? "is-hidden-row" : "";
         const line = cw.yarn_line || {};
-        const validHex = normalizeHex(cw.hex_color);
+        const weightLabel = line.weight_number ? `${line.weight_number} (${line.weight_name || ""})` : (line.weight_name || "—");
+        const deLabel = cw.delta_e !== null && cw.delta_e !== undefined ? Number(cw.delta_e).toFixed(2) : "—";
 
-        if (selectedCompareMap.has(cw.id) && validHex) {
-          selectedCompareMap.set(cw.id, validHex);
-        }
-        const isChecked = selectedCompareMap.has(cw.id) ? "checked" : "";
-        const compareCellHtml = `<td style="text-align:center;"><input type="checkbox" class="compare-cb" data-id="${esc(cw.id)}" data-hex="${esc(validHex || "#FFFFFF")}" ${isChecked} /></td>`;
-
-        const swatchHtml = validHex
-          ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex)}</span></span>`
-          : "-";
-
-        const adminCellHtml = isAdminUser
-          ? `<td><button type="button" class="secondary admin-edit-btn" data-colorway-id="${esc(cw.id)}">Edit</button></td>`
-          : "";
+        const adminCell = isAdmin ? `
+          <td>
+            <div class="row-actions">
+              <button type="button" class="btn-sm" onclick="openEditColorway(${cw.id})">Edit</button>
+              <button type="button" class="btn-sm" onclick="toggleHideColorway(${cw.id}, ${!cw.is_hidden})">
+                ${cw.is_hidden ? "Unhide" : "Hide"}
+              </button>
+              <button type="button" class="btn-sm btn-danger" onclick="deleteColorway(${cw.id})">Delete</button>
+            </div>
+          </td>
+        ` : "";
 
         return `
-          <tr>
-            ${compareCellHtml}
-            <td>${swatchHtml}</td>
-            <td>${cw.delta_e !== null && cw.delta_e !== undefined ? cw.delta_e : "-"}</td>
-            <td>${esc(cw.sku)}</td>
-            <td>${esc(line.brand)}</td>
-            <td>${esc(line.product_name)}</td>
-            <td>${esc(cw.brand_color_name)}</td>
-            <td>${esc(cw.brand_color_code)}</td>
-            <td>${esc(fmtPrice(line))}</td>
-            <td>${esc(fmtWeight(line))}</td>
-            <td>${esc(line.us_crochet_hook)}</td>
-            <td>${esc(line.uk_crochet_hook)}</td>
-            <td>${esc(line.crochet_gauge)}</td>
-            <td>${esc(line.us_knitting_needle)}</td>
-            <td>${esc(line.uk_knitting_needle)}</td>
-            <td>${esc(line.knit_gauge)}</td>
-            <td>${esc(line.care_instructions)}</td>
-            <td>${esc(fmtNetWeight(line))}</td>
-            <td>${esc(fmtLength(line))}</td>
-            ${adminCellHtml}
+          <tr class="${rowClass}">
+            <td>
+              <input type="checkbox" class="compare-cb" data-id="${cw.id}" ${checked} onchange="onToggleCompare(${cw.id}, this.checked)" />
+            </td>
+            <td>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background:${escapeHtml(hex || "#e5e7eb")};"></span>
+                <span class="muted">${escapeHtml(hex || "N/A")}</span>
+              </div>
+            </td>
+            <td><strong>${escapeHtml(cw.brand_color_name)}</strong>${hiddenBadge}</td>
+            <td>${escapeHtml(line.brand || "")} — ${escapeHtml(line.product_name || "")}</td>
+            <td>${escapeHtml(weightLabel)}</td>
+            <td>${escapeHtml(cw.sku || "")}</td>
+            <td>${escapeHtml(deLabel)}</td>
+            ${adminCell}
           </tr>
         `;
       }).join("");
     }
 
-    async function runSearch(e) {
-      if (e) e.preventDefault();
-      statusText.textContent = "Searching...";
-
-      const params = new URLSearchParams();
-      for (const [key, val] of new FormData(form).entries()) {
-        const trimmed = val.trim();
-        if (trimmed) params.append(key, trimmed);
+    window.onToggleCompare = function(id, checked) {
+      const current = getCompareIds();
+      if (checked) {
+        setCompareIds([...current, id]);
+      } else {
+        setCompareIds(current.filter((x) => x !== id));
       }
-      params.set("limit", "100");
+    };
 
+    async function runSearch() {
+      const tbody = document.getElementById("resultsBody");
       try {
-        const res = await fetch(`/yarns/search?${params.toString()}`);
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.detail || "Search failed");
+        const params = new URLSearchParams();
+        const brand = document.getElementById("filterBrand").value;
+        const weight = document.getElementById("filterWeight").value;
+        const fiber = document.getElementById("filterFiber").value;
+        const colorFamily = document.getElementById("filterColorFamily").value;
+        const tag = document.getElementById("filterTag").value;
+        const colorName = document.getElementById("filterColorName").value.trim();
+        const hexVal = document.getElementById("filterHex").value.trim();
+
+        if (brand) params.set("brand", brand);
+        if (weight) params.set("weight", weight);
+        if (fiber) params.set("fiber", fiber);
+        if (colorFamily) params.set("color_family", colorFamily);
+        if (tag) params.set("tag", tag);
+        if (colorName) params.set("brand_color_name", colorName);
+        if (hexVal) params.set("hex", hexVal);
+        if (isAdmin) {
+          params.set("include_hidden", document.getElementById("filterIncludeHidden").value);
+        } else {
+          params.set("include_hidden", "false");
         }
-        updateCatalogPalette(data.results || []);
-        renderRows(data.results || []);
-        syncCompareDock();
-        statusText.textContent = `Showing ${data.results.length} of ${data.total} match(es)`;
+
+        document.getElementById("searchSummary").textContent = "Searching...";
+        const res = await fetch(`/yarns/search?${params.toString()}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        document.getElementById("searchSummary").textContent = `Showing ${data.results.length} of ${data.total}`;
+        renderResults(data.results || []);
       } catch (err) {
-        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">Error: ${esc(err.message)}</td></tr>`;
-        statusText.textContent = "Search error";
+        document.getElementById("searchSummary").textContent = "Search failed";
+        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 8 : 7}" class="muted">Could not load colorways (${escapeHtml(err.message)}). Make sure you are viewing the app from your FastAPI server URL.</td></tr>`;
       }
     }
 
-    document.getElementById("reset-btn").addEventListener("click", () => {
-      form.reset();
-      syncHexVisuals("", true);
-      runSearch();
+    // Member Tag Verification
+    const memberDialog = document.getElementById("memberDialog");
+    const openMemberModal = () => {
+      document.getElementById("memberDialogMsg").textContent = "";
+      memberDialog.showModal();
+    };
+    document.getElementById("openMemberVerifyBtn").addEventListener("click", openMemberModal);
+    document.getElementById("gateVerifyClickBtn").addEventListener("click", openMemberModal);
+    document.getElementById("closeMemberDialogBtn").addEventListener("click", () => memberDialog.close());
+
+    document.getElementById("memberVerifyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("memberDialogMsg");
+      const email = document.getElementById("memberEmailInput").value.trim();
+      msgEl.className = "status-msg";
+      msgEl.textContent = "Checking Shopify customer tags...";
+
+      const res = await fetch("/api/membership/verify-tag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        msgEl.className = "status-msg error";
+        msgEl.textContent = data.detail || "Could not verify membership.";
+        return;
+      }
+      await refreshSessionState();
+      if (data.has_the_knotty_club_tag) {
+        msgEl.className = "status-msg ok";
+        msgEl.textContent = "Verified! the-knotty-club access is now active.";
+        setTimeout(() => memberDialog.close(), 700);
+      } else {
+        msgEl.className = "status-msg error";
+        msgEl.textContent = "No active 'the-knotty-club' tag found for that email.";
+      }
     });
 
-    form.addEventListener("submit", runSearch);
+    document.getElementById("clearMemberSessionBtn").addEventListener("click", async () => {
+      await fetch("/api/membership/clear", { method: "POST" });
+      await refreshSessionState();
+      memberDialog.close();
+    });
 
-    (async () => {
-      await syncAdminSession();
+    // Admin Login / Logout
+    const adminLoginDialog = document.getElementById("adminLoginDialog");
+    document.getElementById("openAdminLoginBtn").addEventListener("click", () => {
+      document.getElementById("adminLoginMsg").textContent = "";
+      document.getElementById("adminPasscodeInput").value = "";
+      adminLoginDialog.showModal();
+    });
+    document.getElementById("closeAdminLoginBtn").addEventListener("click", () => adminLoginDialog.close());
+
+    document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("adminLoginMsg");
+      const passcode = document.getElementById("adminPasscodeInput").value;
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        msgEl.className = "status-msg error";
+        msgEl.textContent = data.detail || "Sign in failed.";
+        return;
+      }
+      adminLoginDialog.close();
+      await refreshSessionState();
+      await loadLookups();
+      await runSearch();
+    });
+
+    document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
+      await fetch("/api/admin/logout", { method: "POST" });
+      await refreshSessionState();
+      await loadLookups();
+      await runSearch();
+    });
+
+    // AI Palette Generation
+    document.getElementById("aiPaletteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("aiStatusMsg");
+      const outEl = document.getElementById("aiPaletteOutput");
+      msgEl.className = "status-msg";
+      msgEl.textContent = "Generating palette...";
+      outEl.innerHTML = "";
+
+      const payload = {
+        theme: document.getElementById("aiThemeInput").value.trim(),
+        count: Number(document.getElementById("aiCountInput").value || 5),
+        brand: document.getElementById("filterBrand").value || null,
+        weight: document.getElementById("filterWeight").value || null,
+        fiber: document.getElementById("filterFiber").value || null,
+      };
+
+      const res = await fetch("/yarns/ai-palette", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        msgEl.className = "status-msg error";
+        msgEl.textContent = data.detail || "AI palette request failed.";
+        return;
+      }
+
+      msgEl.className = "status-msg ok";
+      msgEl.textContent = data.palette_summary || `Palette ready (${data.model || ""})`;
+
+      const slots = data.slots || [];
+      if (data.compare_ids && data.compare_ids.length) {
+        setCompareIds([...getCompareIds(), ...data.compare_ids]);
+      }
+
+      outEl.innerHTML = `<div class="palette-slots">${slots.map((s) => {
+        const y = s.matched_yarn || {};
+        const line = y.yarn_line || {};
+        return `
+          <div class="palette-slot">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--muted);">${escapeHtml(s.role || "Color")}</div>
+            <div class="swatch-row" style="margin: 6px 0;">
+              <span class="swatch-box" style="background:${escapeHtml(y.hex_color || s.target_hex || "#ccc")};"></span>
+              <div>
+                <div><strong>${escapeHtml(y.brand_color_name || s.suggested_name || "")}</strong></div>
+                <div class="muted">${escapeHtml(line.brand || "")} ${escapeHtml(line.product_name || "")} · ΔE ${escapeHtml(s.delta_e ?? "")}</div>
+              </div>
+            </div>
+            <div class="muted">${escapeHtml(s.rationale || "")}</div>
+          </div>
+        `;
+      }).join("")}</div>`;
+    });
+
+    // Admin Add / Edit / Hide / Delete
+    const cwDialog = document.getElementById("colorwayFormDialog");
+    document.getElementById("openAddColorwayBtn").addEventListener("click", () => {
+      document.getElementById("colorwayModalTitle").textContent = "Add Yarn Colorway";
+      document.getElementById("editColorwayId").value = "";
+      document.getElementById("createOnlyFields").style.display = "grid";
+      document.getElementById("cwBrand").required = true;
+      document.getElementById("cwProductName").required = true;
+      document.getElementById("cwBrand").value = "";
+      document.getElementById("cwProductName").value = "";
+      document.getElementById("cwColorName").value = "";
+      document.getElementById("cwColorCode").value = "";
+      document.getElementById("cwSku").value = "";
+      document.getElementById("cwHex").value = "#";
+      document.getElementById("cwColorFamily").value = "";
+      document.getElementById("cwTags").value = "";
+      document.getElementById("cwIsHidden").checked = false;
+      document.getElementById("colorwayModalMsg").textContent = "";
+      cwDialog.showModal();
+    });
+
+    window.openEditColorway = async function(id) {
+      const res = await fetch(`/api/admin/colorways/${id}`);
+      if (!res.ok) return;
+      const cw = await res.json();
+      document.getElementById("colorwayModalTitle").textContent = `Edit Colorway #${cw.id}`;
+      document.getElementById("editColorwayId").value = String(cw.id);
+      document.getElementById("createOnlyFields").style.display = "none";
+      document.getElementById("cwBrand").required = false;
+      document.getElementById("cwProductName").required = false;
+      document.getElementById("cwColorName").value = cw.brand_color_name || "";
+      document.getElementById("cwColorCode").value = cw.brand_color_code || "";
+      document.getElementById("cwSku").value = cw.sku || "";
+      document.getElementById("cwHex").value = cw.hex_color || "";
+      document.getElementById("cwColorFamily").value = cw.color_family || "";
+      document.getElementById("cwTags").value = (cw.tags || []).join(", ");
+      document.getElementById("cwIsHidden").checked = Boolean(cw.is_hidden);
+      document.getElementById("colorwayModalMsg").textContent = "";
+      cwDialog.showModal();
+    };
+
+    document.getElementById("closeColorwayModalBtn").addEventListener("click", () => cwDialog.close());
+
+    document.getElementById("colorwayForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("editColorwayId").value;
+      const msgEl = document.getElementById("colorwayModalMsg");
+      const tags = document.getElementById("cwTags").value.split(",").map((t) => t.trim()).filter(Boolean);
+
+      let url = "/api/admin/colorways";
+      let method = "POST";
+      let body = {
+        brand: document.getElementById("cwBrand").value.trim(),
+        product_name: document.getElementById("cwProductName").value.trim(),
+        brand_color_name: document.getElementById("cwColorName").value.trim(),
+        brand_color_code: document.getElementById("cwColorCode").value.trim() || null,
+        sku: document.getElementById("cwSku").value.trim() || null,
+        hex_color: document.getElementById("cwHex").value.trim(),
+        color_family: document.getElementById("cwColorFamily").value || null,
+        is_hidden: document.getElementById("cwIsHidden").checked,
+        tags,
+      };
+
+      if (editId) {
+        url = `/api/admin/colorways/${editId}`;
+        method = "PATCH";
+        body = {
+          brand_color_name: document.getElementById("cwColorName").value.trim(),
+          brand_color_code: document.getElementById("cwColorCode").value.trim() || null,
+          sku: document.getElementById("cwSku").value.trim() || null,
+          hex_color: document.getElementById("cwHex").value.trim(),
+          color_family: document.getElementById("cwColorFamily").value || null,
+          is_hidden: document.getElementById("cwIsHidden").checked,
+          tags,
+        };
+      }
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        msgEl.className = "status-msg error";
+        msgEl.textContent = typeof data.detail === "string" ? data.detail : "Save failed.";
+        return;
+      }
+      cwDialog.close();
+      document.getElementById("adminActionMsg").className = "status-msg ok";
+      document.getElementById("adminActionMsg").textContent = editId
+        ? `Updated colorway #${editId}.`
+        : `Added colorway "${data.brand_color_name}".`;
+      await runSearch();
+    });
+
+    window.toggleHideColorway = async function(id, nextHidden) {
+      const res = await fetch(`/api/admin/colorways/${id}/hide`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_hidden: nextHidden }),
+      });
+      if (!res.ok) return;
+      document.getElementById("adminActionMsg").className = "status-msg ok";
+      document.getElementById("adminActionMsg").textContent = nextHidden
+        ? `Colorway #${id} is now hidden from Free and Member searches.`
+        : `Colorway #${id} is now visible to Free and Member searches.`;
+      await runSearch();
+    };
+
+    window.deleteColorway = async function(id) {
+      if (!confirm(`Permanently delete colorway #${id}? This cannot be undone.`)) return;
+      const res = await fetch(`/api/admin/colorways/${id}`, { method: "DELETE" });
+      if (!res.ok) return;
+      setCompareIds(getCompareIds().filter((x) => x !== id));
+      document.getElementById("adminActionMsg").className = "status-msg ok";
+      document.getElementById("adminActionMsg").textContent = `Deleted colorway #${id}.`;
+      await runSearch();
+    };
+
+    // Filter events
+    document.getElementById("searchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runSearch();
+    });
+    document.getElementById("resetFiltersBtn").addEventListener("click", () => {
+      document.getElementById("searchForm").reset();
+      document.getElementById("filterHex").value = "";
+      runSearch();
+    });
+    document.getElementById("hexPicker").addEventListener("input", (e) => {
+      document.getElementById("filterHex").value = e.target.value.toUpperCase();
+    });
+    document.getElementById("clearSelectionBtn").addEventListener("click", () => setCompareIds([]));
+
+    // Initial boot
+    (async function init() {
+      updateCompareUI();
+      await refreshSessionState();
       await loadLookups();
       await runSearch();
     })();
-
-    const aiForm = document.getElementById("ai-palette-form");
-    const aiThemeInput = document.getElementById("ai-theme-input");
-    const aiCountSelect = document.getElementById("ai-color-count");
-    const aiGenerateBtn = document.getElementById("ai-generate-btn");
-    const aiStatusEl = document.getElementById("ai-palette-status");
-    const aiOutputEl = document.getElementById("ai-palette-output");
-    const aiSummaryEl = document.getElementById("ai-palette-summary");
-    const aiSlotsGridEl = document.getElementById("ai-slots-grid");
-    const aiOpenCompareBtn = document.getElementById("ai-open-compare-btn");
-    const aiAddDockBtn = document.getElementById("ai-add-dock-btn");
-    const aiClearBtn = document.getElementById("ai-clear-btn");
-    const presetChipsContainer = document.getElementById("ai-preset-chips");
-    const aiCustomChipsContainer = document.getElementById("ai-custom-chips");
-    const aiSavePresetBtn = document.getElementById("ai-save-preset-btn");
-
-    const CUSTOM_PRESETS_KEY = "yarnapi_custom_theme_presets";
-    const BUILTIN_THEMES = new Set(
-      Array.from(presetChipsContainer?.querySelectorAll(".preset-chip:not(.preset-chip--custom)") || [])
-        .map((el) => (el.dataset.theme || "").toLowerCase())
-    );
-
-    let latestAiSlots = [];
-
-    function setActivePresetChip(themeValue) {
-      if (!presetChipsContainer) return;
-      const normalizedTarget = (themeValue || "").toLowerCase();
-      const chips = presetChipsContainer.querySelectorAll(".preset-chip");
-      chips.forEach((chip) => {
-        const isMatch = Boolean(normalizedTarget) && (chip.dataset.theme || "").toLowerCase() === normalizedTarget;
-        chip.classList.toggle("is-active", isMatch);
-      });
-    }
-
-    function loadCustomPresets() {
-      try {
-        const raw = JSON.parse(localStorage.getItem(CUSTOM_PRESETS_KEY) || "[]");
-        if (!Array.isArray(raw)) return [];
-        return Array.from(
-          new Set(
-            raw
-              .map((item) => (typeof item === "string" ? item.trim() : ""))
-              .filter(Boolean)
-          )
-        );
-      } catch (_) {
-        return [];
-      }
-    }
-
-    function saveCustomPresets(presets) {
-      localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(presets));
-    }
-
-    function renderCustomPresets() {
-      if (!aiCustomChipsContainer) return;
-      const presets = loadCustomPresets();
-      aiCustomChipsContainer.innerHTML = presets
-        .map(
-          (theme) => `
-            <button type="button" class="preset-chip preset-chip--custom" data-theme="${esc(theme)}">
-              <span>${esc(theme)}</span>
-              <span
-                class="preset-chip-remove"
-                role="button"
-                tabindex="0"
-                aria-label="Remove preset ${esc(theme)}"
-                title="Remove preset"
-              >&times;</span>
-            </button>
-          `
-        )
-        .join("");
-      setActivePresetChip((aiThemeInput?.value || "").trim());
-    }
-
-    function removeCustomPreset(themeToRemove) {
-      const updated = loadCustomPresets().filter(
-        (item) => item.toLowerCase() !== themeToRemove.toLowerCase()
-      );
-      saveCustomPresets(updated);
-      renderCustomPresets();
-      aiStatusEl.textContent = `Removed custom preset "${themeToRemove}".`;
-    }
-
-    if (presetChipsContainer && aiThemeInput) {
-      presetChipsContainer.addEventListener("click", (event) => {
-        if (event.target.closest(".preset-chip-remove")) return;
-        const chip = event.target.closest(".preset-chip");
-        if (!chip) return;
-
-        const chosenTheme = chip.dataset.theme || "";
-        aiThemeInput.value = chosenTheme;
-        setActivePresetChip(chosenTheme);
-
-        if (aiForm) {
-          if (typeof aiForm.requestSubmit === "function") {
-            aiForm.requestSubmit();
-          } else {
-            aiForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
-          }
-        }
-      });
-
-      aiThemeInput.addEventListener("input", () => {
-        setActivePresetChip(aiThemeInput.value.trim());
-      });
-    }
-
-    aiCustomChipsContainer?.addEventListener("click", (event) => {
-      const removeBtn = event.target.closest(".preset-chip-remove");
-      if (!removeBtn) return;
-      event.stopPropagation();
-      const chip = removeBtn.closest(".preset-chip");
-      const themeToRemove = chip?.dataset.theme || "";
-      if (themeToRemove) {
-        removeCustomPreset(themeToRemove);
-      }
-    });
-
-    aiCustomChipsContainer?.addEventListener("keydown", (event) => {
-      const removeBtn = event.target.closest(".preset-chip-remove");
-      if (!removeBtn) return;
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        event.stopPropagation();
-        const chip = removeBtn.closest(".preset-chip");
-        const themeToRemove = chip?.dataset.theme || "";
-        if (themeToRemove) {
-          removeCustomPreset(themeToRemove);
-        }
-      }
-    });
-
-    aiSavePresetBtn?.addEventListener("click", () => {
-      const candidate = (aiThemeInput?.value || "").trim();
-      if (!candidate) {
-        aiStatusEl.textContent = "Type a theme name first before saving a preset.";
-        aiThemeInput?.focus();
-        return;
-      }
-
-      if (BUILTIN_THEMES.has(candidate.toLowerCase())) {
-        setActivePresetChip(candidate);
-        aiStatusEl.textContent = `"${candidate}" is already a built-in preset chip.`;
-        return;
-      }
-
-      const presets = loadCustomPresets();
-      const existingIndex = presets.findIndex(
-        (item) => item.toLowerCase() === candidate.toLowerCase()
-      );
-
-      if (existingIndex === -1) {
-        presets.push(candidate);
-        saveCustomPresets(presets);
-        renderCustomPresets();
-        setActivePresetChip(candidate);
-        aiStatusEl.textContent = `Saved custom preset "${candidate}".`;
-      } else {
-        setActivePresetChip(presets[existingIndex]);
-        aiStatusEl.textContent = `"${presets[existingIndex]}" is already saved in your presets.`;
-      }
-    });
-
-    renderCustomPresets();
-
-    aiForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const theme = aiThemeInput.value.trim();
-      if (!theme) return;
-
-      const payload = {
-        theme,
-        count: Number(aiCountSelect.value) || 5,
-        brand: document.getElementById("brand")?.value.trim() || null,
-        weight: document.getElementById("weight")?.value.trim() || null,
-        fiber: document.getElementById("fiber")?.value.trim() || null,
-      };
-
-      aiGenerateBtn.disabled = true;
-      aiGenerateBtn.textContent = "Thinking...";
-      aiStatusEl.textContent = "Generating target colors and matching closest yarns...";
-
-      try {
-        const res = await fetch("/yarns/ai-palette", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.detail || `Request failed (HTTP ${res.status})`);
-        }
-
-        latestAiSlots = data.slots || [];
-        const compareIds = data.compare_ids || latestAiSlots.map((s) => s.matched_yarn?.id).filter(Boolean);
-
-        aiSummaryEl.textContent = data.palette_summary || `Palette for "${data.theme}"`;
-        aiOpenCompareBtn.href = `/compare?ids=${compareIds.join(",")}`;
-
-        aiSlotsGridEl.innerHTML = latestAiSlots
-          .map((slot) => {
-            const yarn = slot.matched_yarn || {};
-            const line = yarn.yarn_line || {};
-            const targetHex = normalizeHex(slot.target_hex) || "#FFFFFF";
-            const matchedHex = normalizeHex(yarn.hex_color) || "#FFFFFF";
-            const deText =
-              slot.delta_e !== null && slot.delta_e !== undefined
-                ? `ΔE ${Number(slot.delta_e).toFixed(1)}`
-                : "";
-
-            return `
-              <div class="ai-slot-card">
-                <div class="ai-dual-swatch">
-                  <div style="background:${esc(targetHex)};" title="AI Target Hex">
-                    <span class="ai-swatch-tag">AI ${esc(targetHex)}</span>
-                  </div>
-                  <div style="background:${esc(matchedHex)};" title="Matched Catalog Yarn">
-                    <span class="ai-swatch-tag">Yarn ${esc(matchedHex)}</span>
-                  </div>
-                </div>
-                <div class="ai-slot-body">
-                  <div style="display:flex; justify-content:space-between; gap:6px; align-items:center;">
-                    <span class="ai-role">${esc(slot.role)}</span>
-                    <span class="ai-yarn-meta">${esc(deText)}</span>
-                  </div>
-                  <div class="ai-yarn-name">${esc(yarn.brand_color_name)}</div>
-                  <div class="ai-yarn-meta">
-                    ${esc(line.brand)} · ${esc(line.product_name)}
-                    ${line.weight_number ? ` · Wt ${esc(line.weight_number)}` : ""}
-                  </div>
-                  <p class="ai-rationale">${esc(slot.rationale)}</p>
-                </div>
-              </div>
-            `;
-          })
-          .join("");
-
-        aiOutputEl.hidden = false;
-        aiStatusEl.textContent = `Matched ${latestAiSlots.length} colorway(s) via ${data.model || "OpenRouter"}.`;
-      } catch (err) {
-        aiStatusEl.textContent = `Error: ${err.message}`;
-      } finally {
-        aiGenerateBtn.disabled = false;
-        aiGenerateBtn.textContent = "Suggest Palette";
-      }
-    });
-
-    aiAddDockBtn.addEventListener("click", () => {
-      for (const slot of latestAiSlots) {
-        const yarn = slot.matched_yarn;
-        if (!yarn?.id) continue;
-        selectedCompareMap.set(Number(yarn.id), normalizeHex(yarn.hex_color) || "#FFFFFF");
-      }
-      syncCompareDock();
-      document.querySelectorAll(".compare-cb").forEach((cb) => {
-        cb.checked = selectedCompareMap.has(Number(cb.dataset.id));
-      });
-    });
-
-    aiClearBtn.addEventListener("click", () => {
-      latestAiSlots = [];
-      aiOutputEl.hidden = true;
-      aiStatusEl.textContent = "";
-      setActivePresetChip("");
-    });
   </script>
 </body>
 </html>

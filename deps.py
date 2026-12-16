@@ -2,6 +2,7 @@ import hmac
 import math
 import os
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -15,6 +16,9 @@ load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "")
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "dev-secret-change-me")
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./yarns.db")
+MEMBER_REQUIRED_TAG = "the-knotty-club"
+
+UserTier = Literal["free", "member", "admin"]
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
@@ -29,14 +33,166 @@ def get_db():
         db.close()
 
 
-def require_admin(
+def is_admin_request(
     request: Request,
-    x_admin_token: str | None = Header(default=None),
+    x_admin_token: str | None = None,
 ) -> bool:
     if request.session.get("is_admin") is True:
         return True
     expected_token = getattr(request.app.state, "admin_token", None)
     if expected_token and x_admin_token and hmac.compare_digest(x_admin_token, expected_token):
+        return True
+    return False
+
+
+def has_knotty_club_membership(request: Request) -> bool:
+    """Checks session flags/tag lists populated by Shopify Customer Account OAuth."""
+    if request.session.get("is_knotty_club_member") is True:
+        return True
+
+    for key in ("member_tags", "customer_tags", "tags"):
+        raw_tags = request.session.get(key)
+        if isinstance(raw_tags, str):
+            tags = {t.strip().lower() for t in raw_tags.split(",") if t.strip()}
+        elif isinstance(raw_tags, (list, tuple, set)):
+            tags = {str(t).strip().lower() for t in raw_tags if str(t).strip()}
+        else:
+            tags = set()
+
+        if MEMBER_REQUIRED_TAG in tags:
+            return True
+
+    return False
+
+
+def is_member_request(
+    request: Request,
+    x_admin_token: str | None = None,
+) -> bool:
+    """Admin is a superset of Member; otherwise requires the-knotty-club tag."""
+    return is_admin_request(request, x_admin_token) or has_knotty_club_membership(request)
+
+
+def get_user_tier(
+    request: Request,
+    x_admin_token: str | None = Header(default=None),
+) -> UserTier:
+    if is_admin_request(request, x_admin_token):
+        return "admin"
+    if has_knotty_club_membership(request):
+        return "member"
+    return "free"
+
+
+def require_member(
+    request: Request,
+    x_admin_token: str | None = Header(default=None),
+) -> UserTier:
+    tier = get_user_tier(request, x_admin_token)
+    if tier in ("member", "admin"):
+        return tier
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Active 'the-knotty-club' membership required for AI palette features.",
+    )
+
+
+def require_admin(
+    request: Request,
+    x_admin_token: str | None = Header(default=None),
+) -> bool:
+    if is_admin_request(request, x_admin_token):
+        return True
+    if not ADMIN_PASSCODE:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin passcode is not configured",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Admin authentication required",
+    )
+
+
+PreviewTier = Literal["free", "member"]
+
+
+def is_actual_admin_request(
+    request: Request,
+    x_admin_token: str | None = None,
+) -> bool:
+    """Checks real admin credentials regardless of any active 'View as' preview mode."""
+    if request.session.get("is_admin") is True:
+        return True
+    expected_token = getattr(request.app.state, "admin_token", None)
+    if expected_token and x_admin_token and hmac.compare_digest(x_admin_token, expected_token):
+        return True
+    return False
+
+
+is_admin_request = is_actual_admin_request
+
+
+def has_knotty_club_membership(request: Request) -> bool:
+    """Checks session flags/tag lists populated by Shopify Customer Account OAuth or tag check."""
+    if request.session.get("is_knotty_club_member") is True:
+        return True
+
+    for key in ("member_tags", "customer_tags", "tags"):
+        raw_tags = request.session.get(key)
+        if isinstance(raw_tags, str):
+            tags = {t.strip().lower() for t in raw_tags.split(",") if t.strip()}
+        elif isinstance(raw_tags, (list, tuple, set)):
+            tags = {str(t).strip().lower() for t in raw_tags if str(t).strip()}
+        else:
+            tags = set()
+
+        if MEMBER_REQUIRED_TAG in tags:
+            return True
+
+    return False
+
+
+def get_user_tier(
+    request: Request,
+    x_admin_token: str | None = Header(default=None),
+) -> UserTier:
+    if is_actual_admin_request(request, x_admin_token):
+        preview = request.session.get("admin_view_as")
+        if preview in ("free", "member"):
+            return preview
+        return "admin"
+    if has_knotty_club_membership(request):
+        return "member"
+    return "free"
+
+
+def is_member_request(
+    request: Request,
+    x_admin_token: str | None = None,
+) -> bool:
+    """True when effective tier is member or admin."""
+    return get_user_tier(request, x_admin_token) in ("member", "admin")
+
+
+def require_member(
+    request: Request,
+    x_admin_token: str | None = Header(default=None),
+) -> UserTier:
+    tier = get_user_tier(request, x_admin_token)
+    if tier in ("member", "admin"):
+        return tier
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Active 'the-knotty-club' membership required for AI palette features.",
+    )
+
+
+def require_admin(
+    request: Request,
+    x_admin_token: str | None = Header(default=None),
+) -> bool:
+    if is_actual_admin_request(request, x_admin_token):
         return True
     if not ADMIN_PASSCODE:
         raise HTTPException(
