@@ -49,17 +49,106 @@ def require_admin(
     )
 
 
-def delta_e_76(
+def ciede2000(
     l1: float | None,
     a1: float | None,
     b1: float | None,
     l2: float | None,
     a2: float | None,
     b2: float | None,
+    kl: float = 1.0,
+    kc: float = 1.0,
+    kh: float = 1.0,
 ) -> float | None:
+    """Compute CIEDE2000 (ΔE*00) perceptual color difference between two L*a*b* colors."""
     if None in (l1, a1, b1, l2, a2, b2):
         return None
-    return round(math.sqrt((l1 - l2) ** 2 + (a1 - a2) ** 2 + (b1 - b2) ** 2), 2)
+
+    c1 = math.hypot(a1, b1)
+    c2 = math.hypot(a2, b2)
+    c_bar = 0.5 * (c1 + c2)
+    c_bar_7 = c_bar ** 7
+    pow_25_7 = 25.0 ** 7
+    g = 0.5 * (1.0 - math.sqrt(c_bar_7 / (c_bar_7 + pow_25_7)))
+
+    a1_prime = (1.0 + g) * a1
+    a2_prime = (1.0 + g) * a2
+
+    c1_prime = math.hypot(a1_prime, b1)
+    c2_prime = math.hypot(a2_prime, b2)
+
+    def _hue_angle_deg(b_val: float, a_prime_val: float) -> float:
+        if abs(b_val) < 1e-12 and abs(a_prime_val) < 1e-12:
+            return 0.0
+        angle = math.degrees(math.atan2(b_val, a_prime_val))
+        return angle if angle >= 0.0 else angle + 360.0
+
+    h1_prime = _hue_angle_deg(b1, a1_prime)
+    h2_prime = _hue_angle_deg(b2, a2_prime)
+
+    delta_l_prime = l2 - l1
+    delta_c_prime = c2_prime - c1_prime
+
+    c_prod = c1_prime * c2_prime
+    if abs(c_prod) < 1e-12:
+        delta_h_prime = 0.0
+    else:
+        dh = h2_prime - h1_prime
+        if abs(dh) <= 180.0:
+            delta_h_prime = dh
+        elif dh > 180.0:
+            delta_h_prime = dh - 360.0
+        else:
+            delta_h_prime = dh + 360.0
+
+    delta_big_h_prime = (
+        2.0 * math.sqrt(max(0.0, c_prod)) * math.sin(math.radians(0.5 * delta_h_prime))
+    )
+
+    l_bar_prime = 0.5 * (l1 + l2)
+    c_bar_prime = 0.5 * (c1_prime + c2_prime)
+
+    if abs(c_prod) < 1e-12:
+        h_bar_prime = h1_prime + h2_prime
+    else:
+        if abs(h1_prime - h2_prime) <= 180.0:
+            h_bar_prime = 0.5 * (h1_prime + h2_prime)
+        elif (h1_prime + h2_prime) < 360.0:
+            h_bar_prime = 0.5 * (h1_prime + h2_prime + 360.0)
+        else:
+            h_bar_prime = 0.5 * (h1_prime + h2_prime - 360.0)
+
+    t = (
+        1.0
+        - 0.17 * math.cos(math.radians(h_bar_prime - 30.0))
+        + 0.24 * math.cos(math.radians(2.0 * h_bar_prime))
+        + 0.32 * math.cos(math.radians(3.0 * h_bar_prime + 6.0))
+        - 0.20 * math.cos(math.radians(4.0 * h_bar_prime - 63.0))
+    )
+
+    delta_theta = 30.0 * math.exp(-(((h_bar_prime - 275.0) / 25.0) ** 2))
+    c_bar_prime_7 = c_bar_prime ** 7
+    r_c = 2.0 * math.sqrt(c_bar_prime_7 / (c_bar_prime_7 + pow_25_7))
+
+    l_diff_sq = (l_bar_prime - 50.0) ** 2
+    s_l = 1.0 + (0.015 * l_diff_sq) / math.sqrt(20.0 + l_diff_sq)
+    s_c = 1.0 + 0.045 * c_bar_prime
+    s_h = 1.0 + 0.015 * c_bar_prime * t
+
+    r_t = -math.sin(math.radians(2.0 * delta_theta)) * r_c
+
+    term_l = delta_l_prime / (kl * s_l)
+    term_c = delta_c_prime / (kc * s_c)
+    term_h = delta_big_h_prime / (kh * s_h)
+
+    de00 = math.sqrt(
+        term_l ** 2 + term_c ** 2 + term_h ** 2 + r_t * term_c * term_h
+    )
+    return round(de00, 2)
+
+
+# Keep alias so existing callers importing delta_e_76 automatically use CIEDE2000
+delta_e_76 = ciede2000
 
 
 def normalize_tags(raw_tags: list[str]) -> list[str]:

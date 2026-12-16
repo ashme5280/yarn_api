@@ -189,6 +189,30 @@
       background: #6941c6;
       color: #ffffff;
     }
+    .preset-chip--custom {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-style: dashed;
+    }
+    .preset-chip-remove {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: inherit;
+      height: auto;
+      padding: 0 2px;
+      font-size: 0.9rem;
+      line-height: 1;
+      font-weight: 700;
+      cursor: pointer;
+      opacity: 0.7;
+    }
+    .preset-chip-remove:hover {
+      background: transparent;
+      border: none;
+      opacity: 1;
+    }
     .compare-dock {
       position: fixed;
       bottom: 18px;
@@ -554,6 +578,7 @@
         <button type="button" class="preset-chip" data-theme="Coastal Cottage">Coastal Cottage</button>
         <button type="button" class="preset-chip" data-theme="Botanical Garden">Botanical Garden</button>
         <button type="button" class="preset-chip" data-theme="Retro Diner">Retro Diner</button>
+        <span id="ai-custom-chips" style="display: contents;"></span>
       </div>
 
       <form id="ai-palette-form" class="ai-controls">
@@ -576,7 +601,10 @@
             <option value="6">6 colors</option>
           </select>
         </div>
-        <button type="submit" id="ai-generate-btn">Suggest Palette</button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="submit" id="ai-generate-btn">Suggest Palette</button>
+          <button type="button" id="ai-save-preset-btn" class="secondary">Save Preset</button>
+        </div>
       </form>
 
       <div id="ai-palette-status" class="ai-hint" style="margin-top: 8px;"></div>
@@ -1221,20 +1249,81 @@
     const aiAddDockBtn = document.getElementById("ai-add-dock-btn");
     const aiClearBtn = document.getElementById("ai-clear-btn");
     const presetChipsContainer = document.getElementById("ai-preset-chips");
+    const aiCustomChipsContainer = document.getElementById("ai-custom-chips");
+    const aiSavePresetBtn = document.getElementById("ai-save-preset-btn");
+
+    const CUSTOM_PRESETS_KEY = "yarnapi_custom_theme_presets";
+    const BUILTIN_THEMES = new Set(
+      Array.from(presetChipsContainer?.querySelectorAll(".preset-chip:not(.preset-chip--custom)") || [])
+        .map((el) => (el.dataset.theme || "").toLowerCase())
+    );
 
     let latestAiSlots = [];
 
     function setActivePresetChip(themeValue) {
       if (!presetChipsContainer) return;
+      const normalizedTarget = (themeValue || "").toLowerCase();
       const chips = presetChipsContainer.querySelectorAll(".preset-chip");
       chips.forEach((chip) => {
-        const isMatch = chip.dataset.theme === themeValue;
+        const isMatch = Boolean(normalizedTarget) && (chip.dataset.theme || "").toLowerCase() === normalizedTarget;
         chip.classList.toggle("is-active", isMatch);
       });
     }
 
+    function loadCustomPresets() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(CUSTOM_PRESETS_KEY) || "[]");
+        if (!Array.isArray(raw)) return [];
+        return Array.from(
+          new Set(
+            raw
+              .map((item) => (typeof item === "string" ? item.trim() : ""))
+              .filter(Boolean)
+          )
+        );
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveCustomPresets(presets) {
+      localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(presets));
+    }
+
+    function renderCustomPresets() {
+      if (!aiCustomChipsContainer) return;
+      const presets = loadCustomPresets();
+      aiCustomChipsContainer.innerHTML = presets
+        .map(
+          (theme) => `
+            <button type="button" class="preset-chip preset-chip--custom" data-theme="${esc(theme)}">
+              <span>${esc(theme)}</span>
+              <span
+                class="preset-chip-remove"
+                role="button"
+                tabindex="0"
+                aria-label="Remove preset ${esc(theme)}"
+                title="Remove preset"
+              >&times;</span>
+            </button>
+          `
+        )
+        .join("");
+      setActivePresetChip((aiThemeInput?.value || "").trim());
+    }
+
+    function removeCustomPreset(themeToRemove) {
+      const updated = loadCustomPresets().filter(
+        (item) => item.toLowerCase() !== themeToRemove.toLowerCase()
+      );
+      saveCustomPresets(updated);
+      renderCustomPresets();
+      aiStatusEl.textContent = `Removed custom preset "${themeToRemove}".`;
+    }
+
     if (presetChipsContainer && aiThemeInput) {
       presetChipsContainer.addEventListener("click", (event) => {
+        if (event.target.closest(".preset-chip-remove")) return;
         const chip = event.target.closest(".preset-chip");
         if (!chip) return;
 
@@ -1255,6 +1344,64 @@
         setActivePresetChip(aiThemeInput.value.trim());
       });
     }
+
+    aiCustomChipsContainer?.addEventListener("click", (event) => {
+      const removeBtn = event.target.closest(".preset-chip-remove");
+      if (!removeBtn) return;
+      event.stopPropagation();
+      const chip = removeBtn.closest(".preset-chip");
+      const themeToRemove = chip?.dataset.theme || "";
+      if (themeToRemove) {
+        removeCustomPreset(themeToRemove);
+      }
+    });
+
+    aiCustomChipsContainer?.addEventListener("keydown", (event) => {
+      const removeBtn = event.target.closest(".preset-chip-remove");
+      if (!removeBtn) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        const chip = removeBtn.closest(".preset-chip");
+        const themeToRemove = chip?.dataset.theme || "";
+        if (themeToRemove) {
+          removeCustomPreset(themeToRemove);
+        }
+      }
+    });
+
+    aiSavePresetBtn?.addEventListener("click", () => {
+      const candidate = (aiThemeInput?.value || "").trim();
+      if (!candidate) {
+        aiStatusEl.textContent = "Type a theme name first before saving a preset.";
+        aiThemeInput?.focus();
+        return;
+      }
+
+      if (BUILTIN_THEMES.has(candidate.toLowerCase())) {
+        setActivePresetChip(candidate);
+        aiStatusEl.textContent = `"${candidate}" is already a built-in preset chip.`;
+        return;
+      }
+
+      const presets = loadCustomPresets();
+      const existingIndex = presets.findIndex(
+        (item) => item.toLowerCase() === candidate.toLowerCase()
+      );
+
+      if (existingIndex === -1) {
+        presets.push(candidate);
+        saveCustomPresets(presets);
+        renderCustomPresets();
+        setActivePresetChip(candidate);
+        aiStatusEl.textContent = `Saved custom preset "${candidate}".`;
+      } else {
+        setActivePresetChip(presets[existingIndex]);
+        aiStatusEl.textContent = `"${presets[existingIndex]}" is already saved in your presets.`;
+      }
+    });
+
+    renderCustomPresets();
 
     aiForm.addEventListener("submit", async (e) => {
       e.preventDefault();
