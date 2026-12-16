@@ -51,6 +51,28 @@
       margin-bottom: 20px;
       box-shadow: 0 4px 12px rgba(34, 32, 38, 0.04);
     }
+    .compare-dock {
+      position: fixed;
+      bottom: 18px;
+      right: 24px;
+      z-index: 900;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 25px rgba(34, 32, 38, 0.16);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .compare-dock[hidden] { display: none; }
+    .dock-swatches { display: flex; gap: 4px; }
+    .dock-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 1px solid rgba(34, 32, 38, 0.25);
+    }
     .form-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -382,31 +404,32 @@
 
     <div class="table-wrap">
       <table>
-        <thead id="results-head">
-          <tr>
-            <th>Swatch & Hex</th>
-            <th>Delta E</th>
-            <th>SKU</th>
-            <th>Brand</th>
-            <th>Product Name</th>
-            <th>Brand Color Name</th>
-            <th>Color Code</th>
-            <th>Price</th>
-            <th>Yarn Weight</th>
-            <th>US Crochet Hook</th>
-            <th>UK Crochet Hook</th>
-            <th>Crochet Gauge</th>
-            <th>US Knit Needle</th>
-            <th>UK Knit Needle</th>
-            <th>Knit Gauge</th>
-            <th>Care Instructions</th>
-            <th>Net Weight</th>
-            <th>Length</th>
-          </tr>
-        </thead>
-        <tbody id="results-body">
-          <tr><td colspan="18" class="empty">Run a search or load results...</td></tr>
-        </tbody>
+          <thead id="results-head">
+                    <tr>
+                      <th>Compare</th>
+                      <th>Swatch & Hex</th>
+                      <th>Delta E</th>
+                      <th>SKU</th>
+                      <th>Brand</th>
+                      <th>Product Name</th>
+                      <th>Brand Color Name</th>
+                      <th>Color Code</th>
+                      <th>Price</th>
+                      <th>Yarn Weight</th>
+                      <th>US Crochet Hook</th>
+                      <th>UK Crochet Hook</th>
+                      <th>Crochet Gauge</th>
+                      <th>US Knit Needle</th>
+                      <th>UK Knit Needle</th>
+                      <th>Knit Gauge</th>
+                      <th>Care Instructions</th>
+                      <th>Net Weight</th>
+                      <th>Length</th>
+                    </tr>
+                  </thead>
+                  <tbody id="results-body">
+                    <tr><td colspan="19" class="empty">Run a search or load results...</td></tr>
+                  </tbody>
       </table>
     </div>
   </div>
@@ -453,9 +476,15 @@
       </form>
     </div>
   </div>
+  <div id="compareDock" class="compare-dock" hidden>
+    <div id="dockSwatches" class="dock-swatches"></div>
+    <span id="dockCount" style="font-size:0.88rem; font-weight:600;">0 selected</span>
+    <a id="openCompareLink" href="/compare" style="display:inline-flex; align-items:center; height:32px; padding:0 12px; border-radius:6px; background:var(--accent); color:#fff; font-size:0.85rem; font-weight:600; text-decoration:none;">Compare Side by Side →</a>
+    <button type="button" id="clearCompareBtn" class="secondary" style="height:32px; padding:0 10px; font-size:0.82rem;">Clear</button>
+  </div>
 
   <script>
-    const BASE_COLUMN_COUNT = 18;
+    const BASE_COLUMN_COUNT = 19;
     const form = document.getElementById("search-form");
     const resultsHeadRow = document.querySelector("#results-head tr");
     const resultsBody = document.getElementById("results-body");
@@ -845,75 +874,125 @@
         .replaceAll('"', "&quot;");
     }
 
+    const COMPARE_KEY = "yarnapi_compare_ids";
+    const compareDock = document.getElementById("compareDock");
+    const dockSwatches = document.getElementById("dockSwatches");
+    const dockCount = document.getElementById("dockCount");
+    const openCompareLink = document.getElementById("openCompareLink");
+    const clearCompareBtn = document.getElementById("clearCompareBtn");
+
+    let selectedCompareMap = new Map();
+    try {
+      const savedIds = JSON.parse(localStorage.getItem(COMPARE_KEY) || "[]");
+      savedIds.forEach((id) => selectedCompareMap.set(Number(id), "#FFFFFF"));
+    } catch (_) {}
+
+    function syncCompareDock() {
+      const ids = Array.from(selectedCompareMap.keys());
+      localStorage.setItem(COMPARE_KEY, JSON.stringify(ids));
+      compareDock.hidden = ids.length === 0;
+      dockCount.textContent = `${ids.length} selected`;
+      openCompareLink.href = `/compare?ids=${ids.join(",")}`;
+      dockSwatches.innerHTML = ids
+        .map((id) => `<span class="dock-dot" style="background:${esc(selectedCompareMap.get(id) || "#FFFFFF")};"></span>`)
+        .join("");
+    }
+
+    resultsBody.addEventListener("change", (e) => {
+      const cb = e.target.closest(".compare-cb");
+      if (!cb) return;
+      const id = Number(cb.dataset.id);
+      if (cb.checked) {
+        selectedCompareMap.set(id, cb.dataset.hex || "#FFFFFF");
+      } else {
+        selectedCompareMap.delete(id);
+      }
+      syncCompareDock();
+    });
+
+    clearCompareBtn.addEventListener("click", () => {
+      selectedCompareMap.clear();
+      document.querySelectorAll(".compare-cb").forEach((cb) => (cb.checked = false));
+      syncCompareDock();
+    });
+
     function renderRows(results) {
-      if (!results.length) {
-        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">No matching yarns found.</td></tr>`;
-        return;
-      }
+          if (!results.length) {
+            resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">No matching yarns found.</td></tr>`;
+            return;
+          }
 
-      resultsBody.innerHTML = results.map((cw) => {
-        const line = cw.yarn_line || {};
-        const validHex = normalizeHex(cw.hex_color);
+          resultsBody.innerHTML = results.map((cw) => {
+            const line = cw.yarn_line || {};
+            const validHex = normalizeHex(cw.hex_color);
 
-        const swatchHtml = validHex
-          ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex)}</span></span>`
-          : "-";
+            if (selectedCompareMap.has(cw.id) && validHex) {
+              selectedCompareMap.set(cw.id, validHex);
+            }
+            const isChecked = selectedCompareMap.has(cw.id) ? "checked" : "";
+            const compareCellHtml = `<td style="text-align:center;"><input type="checkbox" class="compare-cb" data-id="${esc(cw.id)}" data-hex="${esc(validHex || "#FFFFFF")}" ${isChecked} /></td>`;
 
-        const adminCellHtml = isAdminUser
-          ? `<td><button type="button" class="secondary admin-edit-btn" data-colorway-id="${esc(cw.id)}">Edit</button></td>`
-          : "";
+            const swatchHtml = validHex
+              ? `<span class="swatch-cell"><span class="hex-square" style="background:${esc(validHex)}"></span><span>${esc(validHex)}</span></span>`
+              : "-";
 
-        return `
-          <tr>
-            <td>${swatchHtml}</td>
-            <td>${cw.delta_e !== null && cw.delta_e !== undefined ? cw.delta_e : "-"}</td>
-            <td>${esc(cw.sku)}</td>
-            <td>${esc(line.brand)}</td>
-            <td>${esc(line.product_name)}</td>
-            <td>${esc(cw.brand_color_name)}</td>
-            <td>${esc(cw.brand_color_code)}</td>
-            <td>${esc(fmtPrice(line))}</td>
-            <td>${esc(fmtWeight(line))}</td>
-            <td>${esc(line.us_crochet_hook)}</td>
-            <td>${esc(line.uk_crochet_hook)}</td>
-            <td>${esc(line.crochet_gauge)}</td>
-            <td>${esc(line.us_knitting_needle)}</td>
-            <td>${esc(line.uk_knitting_needle)}</td>
-            <td>${esc(line.knit_gauge)}</td>
-            <td>${esc(line.care_instructions)}</td>
-            <td>${esc(fmtNetWeight(line))}</td>
-            <td>${esc(fmtLength(line))}</td>
-            ${adminCellHtml}
-          </tr>
-        `;
-      }).join("");
-    }
+            const adminCellHtml = isAdminUser
+              ? `<td><button type="button" class="secondary admin-edit-btn" data-colorway-id="${esc(cw.id)}">Edit</button></td>`
+              : "";
 
-    async function runSearch(e) {
-      if (e) e.preventDefault();
-      statusText.textContent = "Searching...";
-
-      const params = new URLSearchParams();
-      for (const [key, val] of new FormData(form).entries()) {
-        const trimmed = val.trim();
-        if (trimmed) params.append(key, trimmed);
-      }
-      params.set("limit", "100");
-
-      try {
-        const res = await fetch(`/yarns/search?${params.toString()}`);
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.detail || "Search failed");
+            return `
+              <tr>
+                ${compareCellHtml}
+                <td>${swatchHtml}</td>
+                <td>${cw.delta_e !== null && cw.delta_e !== undefined ? cw.delta_e : "-"}</td>
+                <td>${esc(cw.sku)}</td>
+                <td>${esc(line.brand)}</td>
+                <td>${esc(line.product_name)}</td>
+                <td>${esc(cw.brand_color_name)}</td>
+                <td>${esc(cw.brand_color_code)}</td>
+                <td>${esc(fmtPrice(line))}</td>
+                <td>${esc(fmtWeight(line))}</td>
+                <td>${esc(line.us_crochet_hook)}</td>
+                <td>${esc(line.uk_crochet_hook)}</td>
+                <td>${esc(line.crochet_gauge)}</td>
+                <td>${esc(line.us_knitting_needle)}</td>
+                <td>${esc(line.uk_knitting_needle)}</td>
+                <td>${esc(line.knit_gauge)}</td>
+                <td>${esc(line.care_instructions)}</td>
+                <td>${esc(fmtNetWeight(line))}</td>
+                <td>${esc(fmtLength(line))}</td>
+                ${adminCellHtml}
+              </tr>
+            `;
+          }).join("");
         }
-        updateCatalogPalette(data.results || []);
-        renderRows(data.results || []);
-        statusText.textContent = `Showing ${data.results.length} of ${data.total} match(es)`;
-      } catch (err) {
-        resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">Error: ${esc(err.message)}</td></tr>`;
-        statusText.textContent = "Search error";
-      }
-    }
+
+        async function runSearch(e) {
+          if (e) e.preventDefault();
+          statusText.textContent = "Searching...";
+
+          const params = new URLSearchParams();
+          for (const [key, val] of new FormData(form).entries()) {
+            const trimmed = val.trim();
+            if (trimmed) params.append(key, trimmed);
+          }
+          params.set("limit", "100");
+
+          try {
+            const res = await fetch(`/yarns/search?${params.toString()}`);
+            const data = await res.json();
+            if (!res.ok) {
+              throw new Error(data.detail || "Search failed");
+            }
+            updateCatalogPalette(data.results || []);
+            renderRows(data.results || []);
+            syncCompareDock();
+            statusText.textContent = `Showing ${data.results.length} of ${data.total} match(es)`;
+          } catch (err) {
+            resultsBody.innerHTML = `<tr><td colspan="${totalColumns()}" class="empty">Error: ${esc(err.message)}</td></tr>`;
+            statusText.textContent = "Search error";
+          }
+        }
 
     document.getElementById("reset-btn").addEventListener("click", () => {
       form.reset();

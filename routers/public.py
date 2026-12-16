@@ -30,6 +30,131 @@ INDEX_HTML_PATH = Path(__file__).resolve().parent.parent / "static/index.html"
 def public_search_page():
     return FileResponse(INDEX_HTML_PATH)
 
+COMPARE_HTML_PATH = Path(__file__).resolve().parent.parent / "static/compare.html"
+
+
+@router.get("/compare", response_class=HTMLResponse)
+def compare_colors_page():
+    return FileResponse(COMPARE_HTML_PATH)
+
+
+@router.get("/yarns/compare")
+def compare_yarns(
+    ids: str = Query(..., description="Comma-separated colorway IDs, e.g. 12,45,78"),
+    db: Session = Depends(get_db),
+):
+    parsed_ids: list[int] = []
+    for part in ids.split(","):
+        cleaned = part.strip()
+        if cleaned.isdigit():
+            val = int(cleaned)
+            if val not in parsed_ids:
+                parsed_ids.append(val)
+
+    if not parsed_ids:
+        return {"items": [], "matrix": {}}
+
+    us_hook = aliased(ToolSize)
+    uk_hook = aliased(ToolSize)
+    us_needle = aliased(ToolSize)
+    uk_needle = aliased(ToolSize)
+
+    stmt = (
+        select(
+            YarnColorway,
+            YarnLine,
+            Brand.name.label("brand_name"),
+            YarnWeight.weight_number,
+            YarnWeight.name.label("weight_name"),
+            Currency.code.label("currency_code"),
+            ColorFamily.name.label("color_family_name"),
+            us_hook.label.label("us_crochet_hook"),
+            uk_hook.label.label("uk_crochet_hook"),
+            us_needle.label.label("us_knitting_needle"),
+            uk_needle.label.label("uk_knitting_needle"),
+        )
+        .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
+        .join(Brand, YarnLine.brand_id == Brand.id)
+        .outerjoin(YarnWeight, YarnLine.yarn_weight_id == YarnWeight.id)
+        .outerjoin(Currency, YarnLine.currency_id == Currency.id)
+        .outerjoin(ColorFamily, YarnColorway.color_family_id == ColorFamily.id)
+        .outerjoin(us_hook, YarnLine.us_crochet_hook_id == us_hook.id)
+        .outerjoin(uk_hook, YarnLine.uk_crochet_hook_id == uk_hook.id)
+        .outerjoin(us_needle, YarnLine.us_knitting_needle_id == us_needle.id)
+        .outerjoin(uk_needle, YarnLine.uk_knitting_needle_id == uk_needle.id)
+        .where(YarnColorway.id.in_(parsed_ids))
+    )
+
+    rows_by_id = {}
+    for row in db.execute(stmt).all():
+        cw = row[0]
+        rows_by_id[cw.id] = row
+
+    ordered_rows = [rows_by_id[cid] for cid in parsed_ids if cid in rows_by_id]
+
+    items = []
+    for (
+        cw,
+        line,
+        brand_name,
+        weight_number,
+        weight_name,
+        currency_code,
+        color_family_name,
+        us_crochet_hook,
+        uk_crochet_hook,
+        us_knitting_needle,
+        uk_knitting_needle,
+    ) in ordered_rows:
+        items.append(
+            {
+                "id": cw.id,
+                "sku": cw.sku,
+                "brand_color_name": cw.brand_color_name,
+                "brand_color_code": cw.brand_color_code,
+                "brand_color_desc": cw.brand_color_desc,
+                "color_family": color_family_name,
+                "hex_color": cw.hex_color,
+                "lab": {"l": cw.lab_l, "a": cw.lab_a, "b": cw.lab_b},
+                "yarn_line": {
+                    "brand": brand_name,
+                    "product_name": line.product_name,
+                    "currency": currency_code,
+                    "msrp": float(line.msrp) if line.msrp is not None else None,
+                    "weight_number": weight_number,
+                    "weight_name": weight_name,
+                    "us_crochet_hook": us_crochet_hook,
+                    "uk_crochet_hook": uk_crochet_hook,
+                    "us_knitting_needle": us_knitting_needle,
+                    "uk_knitting_needle": uk_knitting_needle,
+                    "care_instructions": line.care_instructions,
+                    "net_weight_amount": line.net_weight_amount,
+                    "net_weight_unit": line.net_weight_unit,
+                    "yards_length": line.yards_length,
+                    "meters_length": line.meters_length,
+                },
+            }
+        )
+
+    matrix: dict[str, dict[str, float | None]] = {}
+    for a in items:
+        a_key = str(a["id"])
+        matrix[a_key] = {}
+        for b in items:
+            b_key = str(b["id"])
+            if a["id"] == b["id"]:
+                matrix[a_key][b_key] = 0.0
+            else:
+                matrix[a_key][b_key] = delta_e_76(
+                    a["lab"]["l"],
+                    a["lab"]["a"],
+                    a["lab"]["b"],
+                    b["lab"]["l"],
+                    b["lab"]["a"],
+                    b["lab"]["b"],
+                )
+
+    return {"items": items, "matrix": matrix}
 
 @router.get("/lookups")
 def get_lookups(db: Session = Depends(get_db)):
