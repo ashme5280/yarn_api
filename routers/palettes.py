@@ -1,10 +1,24 @@
+from datetime import datetime, timezone
+from pathlib import Path
 import secrets
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from uuid import uuid4
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func, select
+from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from deps import get_db, get_user_tier, require_member
 from import_yarns import (
@@ -13,6 +27,7 @@ from import_yarns import (
     YarnLine,
 )
 from models.palettes import (
+    Base,
     PaletteTag,
     SharedPalette,
     SharedPaletteItem,
@@ -24,8 +39,44 @@ from palette_and_color_tags import PALETTE_VIBE_TAGS, SINGULAR_COLOR_TAGS
 router = APIRouter()
 
 ALLOWED_REACTIONS = {"heart", "crochet_hook"}
+ALLOWED_PHOTO_CONTENT_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+MAX_PHOTO_BYTES = 5 * 1024 * 1024  # 5 MB
+BASE_DIR = Path(__file__).resolve().parent.parent
+UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "palette_photos"
 
 CURATED_PALETTE_TAGS = list(dict.fromkeys([*PALETTE_VIBE_TAGS, *SINGULAR_COLOR_TAGS]))
+
+
+class SharedPalettePhoto(Base):
+    """Project photos attached to a shared palette; member uploads require admin approval."""
+
+    __tablename__ = "shared_palette_photos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    palette_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("shared_palettes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    image_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    caption: Mapped[str | None] = mapped_column(String(280), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="pending", index=True
+    )  # "pending" | "approved" | "rejected"
+    submitted_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    submitted_by_display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    reviewed_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
 
 def seed_curated_palette_tags(db: Session) -> None:
@@ -45,8 +96,13 @@ def seed_curated_palette_tags(db: Session) -> None:
         db.commit()
 
 
-def _actor_identifier(request: Request, tier: str) -> str:
+def _current_email(request: Request) -> str | None:
     email = (request.session.get("member_email") or "").strip().lower()
+    return email or None
+
+
+def _actor_identifier(request: Request, tier: str) -> str:
+    email = _current_email(request)
     if email:
         return email
     if tier == "admin":
@@ -55,6 +111,62 @@ def _actor_identifier(request: Request, tier: str) -> str:
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Verified member email required to interact with gallery palettes.",
     )
+
+
+def _viewer_identifier(request: Request, tier: str | None = None) -> str | None:
+    email = _current_email(request)
+    if email:
+        return email
+    if tier == "admin":
+        return "admin@yarnapi"
+    return None
+
+
+def _require_admin_tier(tier: str) -> None:
+    if tier != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required for this moderation action.",
+        )
+
+
+def _compute_can_delete(
+    photo: SharedPalettePhoto,
+    viewer_email: str | None,
+    viewer_is_admin: bool,
+) -> bool:
+    if viewer_is_admin:
+        return True
+    clean_viewer = (viewer_email or "").strip().lower()
+    clean_owner = (photo.submitted_by_email or "").strip().lower()
+    return bool(clean_viewer and clean_owner and clean_viewer == clean_owner)
+
+
+def _delete_uploaded_photo_file(image_url: str | None) -> None:
+    """Safely removes a stored photo file if it lives inside UPLOAD_DIR."""
+    if not image_url:
+        return
+    filename = Path(image_url).name
+    if not filename:
+        return
+    upload_root = UPLOAD_DIR.resolve()
+    target = (upload_root / filename).resolve()
+    if target.parent == upload_root and target.is_file():
+        target.unlink(missing_ok=True)
+
+
+def _serialize_photo(photo: SharedPalettePhoto, can_delete: bool = False) -> dict:
+    return {
+        "id": photo.id,
+        "palette_id": photo.palette_id,
+        "url": photo.image_url,
+        "caption": photo.caption,
+        "status": photo.status,
+        "submitted_by_display_name": photo.submitted_by_display_name or "Member",
+        "can_delete": can_delete,
+        "created_at": photo.created_at.isoformat() if photo.created_at else None,
+        "reviewed_at": photo.reviewed_at.isoformat() if photo.reviewed_at else None,
+    }
 
 
 class PaletteSlotInput(BaseModel):
@@ -82,13 +194,13 @@ def _serialize_palettes(
     db: Session,
     palettes: list[SharedPalette],
     viewer_email: str | None = None,
+    viewer_is_admin: bool = False,
 ) -> list[dict]:
     if not palettes:
         return []
 
     palette_ids = [p.id for p in palettes]
 
-    # Load colorway items
     item_rows = db.execute(
         select(
             SharedPaletteItem,
@@ -118,7 +230,6 @@ def _serialize_palettes(
             }
         )
 
-    # Load tags
     tag_rows = db.execute(
         select(SharedPaletteTag.palette_id, PaletteTag.name, PaletteTag.is_curated)
         .join(PaletteTag, SharedPaletteTag.tag_id == PaletteTag.id)
@@ -130,7 +241,6 @@ def _serialize_palettes(
     for pid, tname, is_curated in tag_rows:
         tags_by_palette[pid].append({"name": tname, "is_curated": is_curated})
 
-    # Load reactions
     reaction_rows = db.execute(
         select(
             SharedPaletteReaction.palette_id,
@@ -149,24 +259,56 @@ def _serialize_palettes(
         if viewer_email and mem_email == viewer_email:
             viewer_reactions[pid].append(rtype)
 
+    photo_rows = db.scalars(
+        select(SharedPalettePhoto)
+        .where(SharedPalettePhoto.palette_id.in_(palette_ids))
+        .order_by(SharedPalettePhoto.created_at.desc(), SharedPalettePhoto.id.desc())
+    ).all()
+
+    norm_viewer = (viewer_email or "").strip().lower()
+    approved_by_palette: dict[int, list[dict]] = {pid: [] for pid in palette_ids}
+    pending_by_palette: dict[int, list[dict]] = {pid: [] for pid in palette_ids}
+    my_by_palette: dict[int, list[dict]] = {pid: [] for pid in palette_ids}
+
+    for photo in photo_rows:
+        owner = (photo.submitted_by_email or "").strip().lower()
+        is_owner = bool(norm_viewer and owner == norm_viewer)
+        can_del = _compute_can_delete(
+            photo,
+            viewer_email=norm_viewer,
+            viewer_is_admin=viewer_is_admin,
+        )
+        serialized_photo = _serialize_photo(photo, can_delete=can_del)
+
+        if photo.status == "approved":
+            approved_by_palette[photo.palette_id].append(serialized_photo)
+        elif photo.status == "pending" and viewer_is_admin:
+            pending_by_palette[photo.palette_id].append(serialized_photo)
+
+        if is_owner and photo.status in {"pending", "rejected"}:
+            my_by_palette[photo.palette_id].append(serialized_photo)
+
     result = []
     for p in palettes:
-        result.append(
-            {
-                "id": p.id,
-                "share_slug": p.share_slug,
-                "share_url": f"/palette/{p.share_slug}",
-                "title": p.title,
-                "description": p.description,
-                "creator_display_name": p.creator_display_name or "Knotty Club Member",
-                "is_public_gallery": p.is_public_gallery,
-                "created_at": p.created_at.isoformat() if p.created_at else None,
-                "items": items_by_palette[p.id],
-                "tags": tags_by_palette[p.id],
-                "reactions": counts_by_palette[p.id],
-                "viewer_reactions": viewer_reactions[p.id],
-            }
-        )
+        payload = {
+            "id": p.id,
+            "share_slug": p.share_slug,
+            "share_url": f"/palette/{p.share_slug}",
+            "title": p.title,
+            "description": p.description,
+            "creator_display_name": p.creator_display_name or "Knotty Club Member",
+            "is_public_gallery": p.is_public_gallery,
+            "created_at": p.created_at.isoformat() if p.created_at else None,
+            "items": items_by_palette[p.id],
+            "tags": tags_by_palette[p.id],
+            "reactions": counts_by_palette[p.id],
+            "viewer_reactions": viewer_reactions[p.id],
+            "photos": approved_by_palette[p.id],
+            "my_photos": my_by_palette[p.id],
+        }
+        if viewer_is_admin:
+            payload["pending_photos"] = pending_by_palette[p.id]
+        result.append(payload)
     return result
 
 
@@ -174,6 +316,69 @@ def _serialize_palettes(
 def member_palettes_gallery_page(_: str = Depends(require_member)):
     """Member & Admin community palette gallery page."""
     return FileResponse("static/palettes.html")
+
+
+@router.get("/palette/{share_slug}", response_class=HTMLResponse)
+def shared_palette_viewer_page(share_slug: str, db: Session = Depends(get_db)):
+    """Renders the shareable palette viewer page for /palette/{share_slug}."""
+    palette = db.scalar(
+        select(SharedPalette).where(SharedPalette.share_slug == share_slug.strip())
+    )
+    if not palette:
+        raise HTTPException(status_code=404, detail="Shared palette not found")
+
+    html_path = Path("static/palette_share.html")
+    if html_path.exists():
+        return FileResponse(html_path)
+
+    return HTMLResponse(
+        f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shared Palette — YarnAPI</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f3ee; color: #22201e; margin: 0; padding: 24px; }}
+    .wrap {{ max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid #dfd8cd; border-radius: 12px; padding: 24px; box-shadow: 0 4px 18px rgba(34,32,30,0.06); }}
+    .swatches {{ display: flex; height: 96px; border-radius: 8px; overflow: hidden; margin: 16px 0; border: 1px solid #dfd8cd; }}
+    .swatch {{ flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 6px; color: #fff; font-weight: 700; font-size: 0.78rem; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }}
+    .btn {{ display: inline-block; padding: 8px 14px; border-radius: 8px; background: #3d5a4c; color: #fff; text-decoration: none; font-weight: 600; font-size: 0.9rem; margin-right: 8px; }}
+    .btn-sec {{ background: #f0ebe3; color: #22201e; border: 1px solid #dfd8cd; }}
+  </style>
+</head>
+<body>
+  <div class="wrap" id="root">Loading palette <code>{share_slug}</code>...</div>
+  <script>
+    (async function() {{
+      const root = document.getElementById("root");
+      const res = await fetch("/api/palettes/share/" + encodeURIComponent({share_slug!r}));
+      if (!res.ok) {{
+        root.innerHTML = "<h2>Palette not found</h2><p>This shared palette link may be invalid or removed.</p><a class='btn' href='/'>Back to Yarn Studio</a>";
+        return;
+      }}
+      const p = await res.json();
+      const items = p.items || [];
+      const ids = items.map(i => i.colorway_id).filter(Boolean);
+      const compareHref = ids.length ? "/compare?ids=" + encodeURIComponent(ids.join(",")) : "/compare";
+      const swatches = items.map(i => `<div class="swatch" style="background:${{i.hex_color || '#888'}}">${{i.hex_color || ''}}</div>`).join("");
+      const list = items.map(i => `<li><strong>${{i.brand || ''}}</strong> — ${{i.brand_color_name || ''}} (${{i.hex_color || ''}})</li>`).join("");
+      root.innerHTML = `
+        <div style="margin-bottom:12px;">
+          <a class="btn" href="${{compareHref}}">Compare These Colors</a>
+          <a class="btn btn-sec" href="/">Back to Yarn Studio</a>
+        </div>
+        <h1 style="margin:8px 0 4px;">${{p.title || "Shared Palette"}}</h1>
+        <div style="color:#666059;font-size:0.88rem;">Shared by ${{p.creator_display_name || "Member"}}</div>
+        ${{p.description ? `<p>${{p.description}}</p>` : ""}}
+        <div class="swatches">${{swatches}}</div>
+        <ul>${{list}}</ul>
+      `;
+    }})();
+  </script>
+</body>
+</html>"""
+    )
 
 
 @router.get("/api/palettes/tags")
@@ -208,6 +413,7 @@ def create_shared_palette(
     """Creates a shareable palette link and optionally publishes it to the Member+Admin gallery."""
     seed_curated_palette_tags(db)
     actor = _actor_identifier(request, tier)
+    is_admin = tier == "admin"
 
     slug = secrets.token_urlsafe(8)
     palette = SharedPalette(
@@ -231,7 +437,6 @@ def create_shared_palette(
             )
         )
 
-    # When publishing to gallery, restrict initial creator tags to the curated list
     if payload.is_public_gallery and payload.tags:
         curated_map = {
             t.name.lower(): t
@@ -250,7 +455,9 @@ def create_shared_palette(
                 )
 
     db.commit()
-    return _serialize_palettes(db, [palette], viewer_email=actor)[0]
+    return _serialize_palettes(
+        db, [palette], viewer_email=actor, viewer_is_admin=is_admin
+    )[0]
 
 
 @router.get("/api/palettes/share/{share_slug}")
@@ -258,6 +465,7 @@ def get_shared_palette_by_slug(
     share_slug: str,
     request: Request,
     db: Session = Depends(get_db),
+    tier: str = Depends(get_user_tier),
 ):
     """Public share link endpoint accessible by Free, Member, and Admin tiers."""
     palette = db.scalar(
@@ -266,8 +474,10 @@ def get_shared_palette_by_slug(
     if not palette:
         raise HTTPException(status_code=404, detail="Shared palette not found")
 
-    viewer = (request.session.get("member_email") or "").strip().lower() or None
-    return _serialize_palettes(db, [palette], viewer_email=viewer)[0]
+    viewer = _viewer_identifier(request, tier)
+    return _serialize_palettes(
+        db, [palette], viewer_email=viewer, viewer_is_admin=(tier == "admin")
+    )[0]
 
 
 @router.get("/api/palettes/gallery")
@@ -276,11 +486,23 @@ def list_gallery_palettes(
     tag: list[str] | None = Query(default=None),
     q: str | None = Query(default=None),
     sort: Literal["newest", "popular"] = Query(default="newest"),
+    pinned_only: bool = Query(default=False),
     db: Session = Depends(get_db),
     tier: str = Depends(require_member),
 ):
-    """Lists gallery palettes for Members and Admins, filterable by one or more tags."""
+    """Lists gallery palettes for Members and Admins, filterable by tags, title, or user's pinned favorites."""
+    viewer = _viewer_identifier(request, tier)
+    is_admin = tier == "admin"
     stmt = select(SharedPalette).where(SharedPalette.is_public_gallery.is_(True))
+
+    if pinned_only:
+        if not viewer:
+            return {"count": 0, "palettes": []}
+        pinned_subq = select(SharedPaletteReaction.palette_id).where(
+            SharedPaletteReaction.member_email == viewer,
+            SharedPaletteReaction.reaction_type == "crochet_hook",
+        )
+        stmt = stmt.where(SharedPalette.id.in_(pinned_subq))
 
     if q and q.strip():
         pattern = f"%{q.strip()}%"
@@ -299,15 +521,15 @@ def list_gallery_palettes(
     stmt = stmt.order_by(SharedPalette.created_at.desc(), SharedPalette.id.desc())
     palettes = db.scalars(stmt).all()
 
-    viewer = (request.session.get("member_email") or "").strip().lower() or (
-        "admin@yarnapi" if tier == "admin" else None
+    serialized = _serialize_palettes(
+        db, palettes, viewer_email=viewer, viewer_is_admin=is_admin
     )
-    serialized = _serialize_palettes(db, palettes, viewer_email=viewer)
 
     if sort == "popular":
         serialized.sort(
             key=lambda p: (
-                p["reactions"]["heart"] + p["reactions"]["crochet_hook"],
+                p["reactions"]["heart"],
+                p["reactions"]["crochet_hook"],
                 p["id"],
             ),
             reverse=True,
@@ -324,7 +546,7 @@ def toggle_palette_reaction(
     db: Session = Depends(get_db),
     tier: str = Depends(require_member),
 ):
-    """Toggles a ❤️ (heart) or 🪝 (crochet_hook) reaction for a Member or Admin."""
+    """Toggles a ❤️ like (vote) or 📌 pin (favorite) reaction for a Member or Admin."""
     actor = _actor_identifier(request, tier)
     palette = db.scalar(
         select(SharedPalette).where(
@@ -354,7 +576,9 @@ def toggle_palette_reaction(
         )
 
     db.commit()
-    return _serialize_palettes(db, [palette], viewer_email=actor)[0]
+    return _serialize_palettes(
+        db, [palette], viewer_email=actor, viewer_is_admin=(tier == "admin")
+    )[0]
 
 
 @router.post("/api/palettes/{palette_id}/tags")
@@ -405,4 +629,187 @@ def add_community_tags_to_palette(
             )
 
     db.commit()
-    return _serialize_palettes(db, [palette], viewer_email=actor)[0]
+    return _serialize_palettes(
+        db, [palette], viewer_email=actor, viewer_is_admin=(tier == "admin")
+    )[0]
+
+
+@router.get("/api/palettes/{palette_id}/photos")
+def list_palette_photos(
+    palette_id: int,
+    request: Request,
+    include_pending: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    tier: str = Depends(get_user_tier),
+):
+    """Returns approved project photos for a palette, plus pending ones for admins and own non-approved photos."""
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    is_admin = tier == "admin"
+    viewer_email = _current_email(request)
+    stmt = select(SharedPalettePhoto).where(SharedPalettePhoto.palette_id == palette_id)
+    if not (is_admin and include_pending):
+        stmt = stmt.where(SharedPalettePhoto.status == "approved")
+
+    stmt = stmt.order_by(SharedPalettePhoto.created_at.desc(), SharedPalettePhoto.id.desc())
+    photos = db.scalars(stmt).all()
+
+    my_photos = []
+    if viewer_email:
+        my_rows = db.scalars(
+            select(SharedPalettePhoto)
+            .where(
+                SharedPalettePhoto.palette_id == palette_id,
+                func.lower(SharedPalettePhoto.submitted_by_email) == viewer_email,
+                SharedPalettePhoto.status.in_(["pending", "rejected"]),
+            )
+            .order_by(SharedPalettePhoto.created_at.desc(), SharedPalettePhoto.id.desc())
+        ).all()
+        my_photos = [_serialize_photo(p, can_delete=True) for p in my_rows]
+
+    return {
+        "photos": [
+            _serialize_photo(
+                p,
+                can_delete=bool(
+                    is_admin
+                    or (viewer_email and (p.submitted_by_email or "").strip().lower() == viewer_email)
+                ),
+            )
+            for p in photos
+        ],
+        "my_photos": my_photos,
+    }
+
+
+@router.post("/api/palettes/{palette_id}/photos", status_code=status.HTTP_201_CREATED)
+async def upload_palette_photo(
+    palette_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    caption: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Uploads a project photo for a palette. Member uploads start pending; admin uploads are approved."""
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    ext = ALLOWED_PHOTO_CONTENT_TYPES.get((file.content_type or "").lower())
+    if not ext:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported image format. Please upload a JPEG, PNG, or WebP image.",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+    if len(content) > MAX_PHOTO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image exceeds the 5 MB size limit.",
+        )
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}{ext}"
+    destination = UPLOAD_DIR / filename
+    destination.write_bytes(content)
+
+    actor = _actor_identifier(request, tier)
+    is_admin = tier == "admin"
+    now = datetime.now(timezone.utc)
+    clean_caption = (caption or "").strip()[:280] or None
+
+    photo = SharedPalettePhoto(
+        palette_id=palette_id,
+        image_url=f"/static/uploads/palette_photos/{filename}",
+        caption=clean_caption,
+        status="approved" if is_admin else "pending",
+        submitted_by_email=actor,
+        submitted_by_display_name=actor.split("@")[0],
+        reviewed_by_email=actor if is_admin else None,
+        reviewed_at=now if is_admin else None,
+    )
+    db.add(photo)
+    db.commit()
+    db.refresh(photo)
+
+    return {
+        "photo": _serialize_photo(photo, can_delete=True),
+        "requires_approval": not is_admin,
+    }
+
+
+@router.post("/api/palette-photos/{photo_id}/approve")
+def approve_palette_photo(
+    photo_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Admin-only: approves a pending member project photo so it appears in the gallery."""
+    _require_admin_tier(tier)
+    photo = db.scalar(select(SharedPalettePhoto).where(SharedPalettePhoto.id == photo_id))
+    if not photo:
+        raise HTTPException(status_code=404, detail="Project photo not found")
+
+    actor = _actor_identifier(request, tier)
+    photo.status = "approved"
+    photo.reviewed_by_email = actor
+    photo.reviewed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(photo)
+    return {"photo": _serialize_photo(photo, can_delete=True)}
+
+
+@router.post("/api/palette-photos/{photo_id}/reject")
+def reject_palette_photo(
+    photo_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Admin-only: rejects a pending member project photo."""
+    _require_admin_tier(tier)
+    photo = db.scalar(select(SharedPalettePhoto).where(SharedPalettePhoto.id == photo_id))
+    if not photo:
+        raise HTTPException(status_code=404, detail="Project photo not found")
+
+    actor = _actor_identifier(request, tier)
+    photo.status = "rejected"
+    photo.reviewed_by_email = actor
+    photo.reviewed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(photo)
+    return {"photo": _serialize_photo(photo, can_delete=True)}
+
+
+@router.delete("/api/palette-photos/{photo_id}", status_code=status.HTTP_200_OK)
+def delete_palette_photo(
+    photo_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Allows a member to delete their own photo, or an admin to delete any photo."""
+    photo = db.scalar(select(SharedPalettePhoto).where(SharedPalettePhoto.id == photo_id))
+    if not photo:
+        raise HTTPException(status_code=404, detail="Project photo not found")
+
+    if not _can_delete_photo(photo, request, tier):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete project photos that you uploaded.",
+        )
+
+    _delete_uploaded_photo_file(photo.image_url)
+    db.delete(photo)
+    db.commit()
+    return {"deleted": True, "id": photo_id}

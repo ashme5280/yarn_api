@@ -122,6 +122,114 @@
 
     .muted { color: var(--muted); font-size: 0.9rem; }
 
+    .compare-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .hint {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .toolbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toggle-btn,
+    .toolbar-select {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    /* Edge-to-edge swatch strip */
+    .swatch-strip {
+      display: flex;
+      width: 100%;
+      height: 110px;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+      transition: filter 0.2s ease;
+    }
+
+    .swatch {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+      cursor: grab;
+      touch-action: none;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 8px;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: opacity 0.15s ease;
+    }
+
+    .swatch:active {
+      cursor: grabbing;
+    }
+
+    .swatch.dragging {
+      opacity: 0.4;
+    }
+
+    .swatch-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 2px 6px;
+      border-radius: 4px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      pointer-events: none;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .swatch:hover .swatch-label,
+    .swatch:focus-visible .swatch-label,
+    .swatch.dragging .swatch-label {
+      opacity: 1;
+    }
+
+    /* Vision filter states */
+    .filter-grayscale {
+      filter: grayscale(100%);
+    }
+    .filter-protanopia {
+      filter: url(#protanopia);
+    }
+    .filter-deuteranopia {
+      filter: url(#deuteranopia);
+    }
+    .filter-tritanopia {
+      filter: url(#tritanopia);
+    }
+
     button, .btn {
       font-family: inherit;
       font-size: 0.88rem;
@@ -140,6 +248,10 @@
     }
     button:hover:not(:disabled), .btn:hover {
       background: var(--surface-subtle);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     button.btn-primary {
       background: var(--accent);
@@ -172,6 +284,7 @@
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
       gap: 14px;
+      transition: filter 0.2s ease;
     }
 
     .yarn-card {
@@ -181,6 +294,17 @@
       background: var(--surface);
       display: flex;
       flex-direction: column;
+      transition: outline-color 0.9s ease, box-shadow 0.9s ease, transform 0.9s ease;
+      outline: 3px solid transparent;
+      outline-offset: 0;
+    }
+
+    .yarn-card.highlighted {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+      box-shadow: 0 8px 20px rgba(44, 94, 79, 0.2);
+      transform: translateY(-2px);
+      transition: outline-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
     }
 
     .yarn-swatch-banner {
@@ -235,6 +359,106 @@
       color: #ffffff;
     }
 
+    /* Project photo series styles (for palette cards in gallery / shared views) */
+    .palette-photos-block {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .palette-photos-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .photos-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .photo-series-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .photo-thumb-item {
+      margin: 0;
+      flex: 0 0 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .photo-thumb-item img {
+      width: 96px;
+      height: 76px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .photo-thumb-item figcaption {
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .photo-submit-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .photo-file-input {
+      max-width: 210px;
+      font-size: 0.78rem;
+      padding: 4px;
+    }
+
+    .photo-caption-input {
+      flex: 1 1 160px;
+      padding: 5px 8px;
+      font-size: 0.8rem;
+    }
+
+    .admin-pending-photos {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+
+    .pending-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .pending-photo-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .pending-mini-thumb {
+      width: 40px;
+      height: 32px;
+      object-fit: cover;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
     .status-msg {
       margin-top: 10px;
       font-size: 0.88rem;
@@ -262,6 +486,34 @@
         <h2 class="card-title">Selected Yarn Colorways</h2>
         <span id="compareCountLabel" class="muted">0 yarns</span>
       </div>
+
+      <!-- Controls Bar -->
+      <div class="compare-toolbar">
+        <span class="hint">Click a swatch to highlight its card · Drag or touch-hold to reorder</span>
+
+        <div class="toolbar-controls">
+          <button type="button" id="reverseOrderBtn" disabled title="Flip the left-to-right swatch and card order">
+            Reverse Order
+          </button>
+
+          <label class="toggle-btn">
+            <input type="checkbox" id="grayscaleToggle" />
+            <span>Value (Grayscale)</span>
+          </label>
+
+          <select id="cvdSelect" class="toolbar-select" aria-label="Colorblindness simulator">
+            <option value="none">Normal Vision</option>
+            <option value="protanopia">Protanopia (No Red)</option>
+            <option value="deuteranopia">Deuteranopia (No Green)</option>
+            <option value="tritanopia">Tritanopia (No Blue)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Side-by-Side Swatch Strip -->
+      <div id="swatchStrip" class="swatch-strip" aria-label="Colorway swatch strip"></div>
+
+      <!-- Detailed Cards Grid -->
       <div id="compareCardsContainer" class="compare-grid">
         <p class="muted">Loading selected yarns...</p>
       </div>
@@ -323,6 +575,21 @@
     </section>
   </main>
 
+  <!-- Hidden SVG Colorblindness Filters -->
+  <svg width="0" height="0" style="position:absolute;" aria-hidden="true">
+    <defs>
+      <filter id="protanopia">
+        <feColorMatrix type="matrix" values="0.567,0.433,0,0,0  0.558,0.442,0,0,0  0,0.242,0.758,0,0  0,0,0,1,0" />
+      </filter>
+      <filter id="deuteranopia">
+        <feColorMatrix type="matrix" values="0.625,0.375,0,0,0  0.7,0.3,0,0,0  0,0.3,0.7,0,0  0,0,0,1,0" />
+      </filter>
+      <filter id="tritanopia">
+        <feColorMatrix type="matrix" values="0.95,0.05,0,0,0  0,0.433,0.567,0,0  0,0.475,0.525,0,0  0,0,0,1,0" />
+      </filter>
+    </defs>
+  </svg>
+
   <script>
     const COMPARE_STORAGE_KEY = "yarnapi_compare_ids";
     const FALLBACK_CURATED_TAGS = [
@@ -337,6 +604,12 @@
     let tagSearchQuery = "";
     const selectedCuratedTags = new Set();
 
+    const strip = document.getElementById("swatchStrip");
+    const cardsGrid = document.getElementById("compareCardsContainer");
+    const reverseOrderBtn = document.getElementById("reverseOrderBtn");
+    const grayscaleToggle = document.getElementById("grayscaleToggle");
+    const cvdSelect = document.getElementById("cvdSelect");
+
     function escapeHtml(str) {
       return String(str ?? "")
         .replace(/&/g, "&amp;")
@@ -344,6 +617,216 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
     }
+
+    function updateReverseButtonState() {
+      if (!reverseOrderBtn) return;
+      reverseOrderBtn.disabled = selectedIds.length < 2;
+    }
+
+    // 1. Apply Grayscale & Colorblindness Filters
+    function updateFilters() {
+      const targets = [strip, cardsGrid];
+      const cvd = cvdSelect.value;
+
+      targets.forEach((el) => {
+        if (!el) return;
+        el.classList.remove(
+          "filter-grayscale",
+          "filter-protanopia",
+          "filter-deuteranopia",
+          "filter-tritanopia"
+        );
+
+        if (grayscaleToggle.checked) {
+          el.classList.add("filter-grayscale");
+        } else if (cvd !== "none") {
+          el.classList.add(`filter-${cvd}`);
+        }
+      });
+    }
+
+    grayscaleToggle.addEventListener("change", () => {
+      if (grayscaleToggle.checked) cvdSelect.value = "none";
+      updateFilters();
+    });
+
+    cvdSelect.addEventListener("change", () => {
+      if (cvdSelect.value !== "none") grayscaleToggle.checked = false;
+      updateFilters();
+    });
+
+    // 2. Click-to-Highlight Card + Drag & Drop Reordering (Desktop HTML5 + Mobile Touch)
+    let draggedSwatch = null;
+    let activeTouchId = null;
+    let highlightTimeoutId = null;
+
+    function highlightCardById(id) {
+      if (!id) return;
+      const card = cardsGrid.querySelector(`.yarn-card[data-id="${CSS.escape(String(id))}"]`);
+      if (!card) return;
+
+      cardsGrid.querySelectorAll(".yarn-card.highlighted").forEach((el) => {
+        el.classList.remove("highlighted");
+      });
+      if (highlightTimeoutId) {
+        clearTimeout(highlightTimeoutId);
+        highlightTimeoutId = null;
+      }
+
+      // Force reflow so re-clicking the same swatch restarts the highlight cleanly
+      void card.offsetWidth;
+      card.classList.add("highlighted");
+
+      const rect = card.getBoundingClientRect();
+      const topbarHeight = document.querySelector("header.topbar")?.offsetHeight || 64;
+      if (rect.top < topbarHeight + 12 || rect.bottom > window.innerHeight - 12) {
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+
+      highlightTimeoutId = setTimeout(() => {
+        card.classList.remove("highlighted");
+        highlightTimeoutId = null;
+      }, 1300);
+    }
+
+    strip.addEventListener("click", (e) => {
+      const swatch = e.target.closest(".swatch");
+      if (!swatch || !strip.contains(swatch)) return;
+      highlightCardById(swatch.dataset.id);
+    });
+
+    function beginDrag(swatch) {
+      if (!swatch) return;
+      draggedSwatch = swatch;
+      draggedSwatch.classList.add("dragging");
+    }
+
+    function moveDragToClientX(clientX, targetElement) {
+      if (!draggedSwatch) return;
+      const target = targetElement ? targetElement.closest(".swatch") : null;
+      if (!target || target === draggedSwatch || !strip.contains(target)) return;
+
+      const rect = target.getBoundingClientRect();
+      const midpoint = rect.left + rect.width / 2;
+
+      if (clientX < midpoint) {
+        if (draggedSwatch.nextSibling !== target) {
+          strip.insertBefore(draggedSwatch, target);
+        }
+      } else {
+        if (target.nextSibling !== draggedSwatch) {
+          strip.insertBefore(draggedSwatch, target.nextSibling);
+        }
+      }
+    }
+
+    function finishDrag() {
+      if (!draggedSwatch) return;
+      draggedSwatch.classList.remove("dragging");
+      draggedSwatch = null;
+      activeTouchId = null;
+      syncOrderFromStrip();
+    }
+
+    // Desktop mouse / HTML5 drag-and-drop
+    strip.addEventListener("dragstart", (e) => {
+      const swatch = e.target.closest(".swatch");
+      if (!swatch) return;
+      beginDrag(swatch);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", swatch.dataset.id || "");
+    });
+
+    strip.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      moveDragToClientX(e.clientX, e.target);
+    });
+
+    strip.addEventListener("dragend", () => {
+      finishDrag();
+    });
+
+    // Mobile touch drag-and-drop
+    strip.addEventListener("touchstart", (e) => {
+      if (activeTouchId !== null) return;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      const swatch = touch.target.closest(".swatch");
+      if (!swatch) return;
+
+      activeTouchId = touch.identifier;
+      beginDrag(swatch);
+    }, { passive: true });
+
+    strip.addEventListener("touchmove", (e) => {
+      if (!draggedSwatch || activeTouchId === null) return;
+      const touch = Array.from(e.changedTouches).find((t) => t.identifier === activeTouchId);
+      if (!touch) return;
+
+      // Prevent browser scrolling while dragging a swatch
+      e.preventDefault();
+
+      const hitEl = document.elementFromPoint(touch.clientX, touch.clientY);
+      moveDragToClientX(touch.clientX, hitEl);
+    }, { passive: false });
+
+    function handleTouchEnd(e) {
+      if (!draggedSwatch || activeTouchId === null) return;
+      const matched = Array.from(e.changedTouches).some((t) => t.identifier === activeTouchId);
+      if (!matched) return;
+      finishDrag();
+    }
+
+    strip.addEventListener("touchend", handleTouchEnd);
+    strip.addEventListener("touchcancel", handleTouchEnd);
+
+    // 3. Keep Cards Grid, State, Storage & URL in Sync
+    function persistOrderedIds(orderedIds) {
+      selectedIds = [...orderedIds];
+      localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(selectedIds));
+
+      const url = new URL(window.location);
+      if (selectedIds.length) {
+        url.searchParams.set("ids", selectedIds.join(","));
+      } else {
+        url.searchParams.delete("ids");
+      }
+      window.history.replaceState({}, "", url);
+      updateReverseButtonState();
+    }
+
+    function syncOrderFromStrip() {
+      const orderedIds = Array.from(strip.querySelectorAll(".swatch"))
+        .map((el) => Number(el.dataset.id))
+        .filter((n) => Number.isInteger(n) && n > 0);
+
+      if (!orderedIds.length) return;
+
+      orderedIds.forEach((id) => {
+        const card = cardsGrid.querySelector(`.yarn-card[data-id="${id}"]`);
+        if (card) cardsGrid.appendChild(card);
+      });
+
+      persistOrderedIds(orderedIds);
+    }
+
+    function reversePaletteOrder() {
+      if (selectedIds.length < 2) return;
+
+      const reversedIds = [...selectedIds].reverse();
+
+      reversedIds.forEach((id) => {
+        const swatch = strip.querySelector(`.swatch[data-id="${id}"]`);
+        if (swatch) strip.appendChild(swatch);
+
+        const card = cardsGrid.querySelector(`.yarn-card[data-id="${id}"]`);
+        if (card) cardsGrid.appendChild(card);
+      });
+
+      persistOrderedIds(reversedIds);
+    }
+
+    reverseOrderBtn.addEventListener("click", reversePaletteOrder);
 
     function readInitialIds() {
       const urlParams = new URLSearchParams(window.location.search);
@@ -369,6 +852,16 @@
     function saveIds(ids) {
       selectedIds = [...new Set(ids)];
       localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(selectedIds));
+
+      const url = new URL(window.location);
+      if (selectedIds.length) {
+        url.searchParams.set("ids", selectedIds.join(","));
+      } else {
+        url.searchParams.delete("ids");
+      }
+      window.history.replaceState({}, "", url);
+
+      updateReverseButtonState();
       renderComparison();
     }
 
@@ -457,21 +950,49 @@
       return [];
     }
 
-    async function renderComparison() {
-      const container = document.getElementById("compareCardsContainer");
-      const label = document.getElementById("compareCountLabel");
-      label.textContent = `${selectedIds.length} yarn${selectedIds.length === 1 ? "" : "s"}`;
-
-      if (!selectedIds.length) {
-        container.innerHTML = `<p class="muted">No yarns selected yet. Go back to <a href="/">Search</a> to select colorways to compare and share.</p>`;
+    function renderSwatchStrip(yarns) {
+      if (!yarns.length) {
+        strip.innerHTML = "";
+        strip.style.display = "none";
         return;
       }
 
-      container.innerHTML = `<p class="muted">Loading ${selectedIds.length} yarn${selectedIds.length === 1 ? "" : "s"}...</p>`;
+      strip.style.display = "flex";
+      strip.innerHTML = yarns.map((cw) => {
+        const hex = cw.hex_color || "#e5e7eb";
+        const name = cw.brand_color_name || `Colorway #${cw.id}`;
+        return `
+          <div
+            class="swatch"
+            draggable="true"
+            data-id="${escapeHtml(cw.id)}"
+            style="background: ${escapeHtml(hex)};"
+            title="${escapeHtml(name)} (${escapeHtml(hex)}) — Click to highlight card, drag or touch to reorder"
+            tabindex="0"
+          >
+            <span class="swatch-label">${escapeHtml(name)}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function renderComparison() {
+      const label = document.getElementById("compareCountLabel");
+      label.textContent = `${selectedIds.length} yarn${selectedIds.length === 1 ? "" : "s"}`;
+      updateReverseButtonState();
+
+      if (!selectedIds.length) {
+        renderSwatchStrip([]);
+        cardsGrid.innerHTML = `<p class="muted">No yarns selected yet. Go back to <a href="/">Search</a> to select colorways to compare and share.</p>`;
+        return;
+      }
+
+      cardsGrid.innerHTML = `<p class="muted">Loading ${selectedIds.length} yarn${selectedIds.length === 1 ? "" : "s"}...</p>`;
       const yarns = await fetchColorwayDetails(selectedIds);
 
       if (!yarns.length) {
-        container.innerHTML = `
+        renderSwatchStrip([]);
+        cardsGrid.innerHTML = `
           <div class="muted">
             Could not load details for IDs <code>${escapeHtml(selectedIds.join(", "))}</code>.
             Check that your backend database tables are created and <code>GET /yarns/{id}</code> or <code>/yarns/search</code> is reachable.
@@ -480,12 +1001,14 @@
         return;
       }
 
-      container.innerHTML = yarns.map((cw) => {
+      renderSwatchStrip(yarns);
+
+      cardsGrid.innerHTML = yarns.map((cw) => {
         const hex = cw.hex_color || "#e5e7eb";
         const line = cw.yarn_line || {};
         const weightText = line.weight_number ? `Wt ${line.weight_number} (${line.weight_name || ""})` : (line.weight_name || "—");
         return `
-          <article class="yarn-card">
+          <article class="yarn-card" data-id="${escapeHtml(cw.id)}">
             <div class="yarn-swatch-banner" style="background:${escapeHtml(hex)};"></div>
             <div class="yarn-card-body">
               <div style="font-weight:700;">${escapeHtml(cw.brand_color_name)}</div>
@@ -499,6 +1022,8 @@
           </article>
         `;
       }).join("");
+
+      updateFilters();
     }
 
     window.removeCompareId = function(id) {
@@ -703,8 +1228,132 @@
       `;
     });
 
+    // Project photo series helper for palette cards (used on /palettes or shared palette views)
+    function createProjectPhotosElement(paletteId) {
+      const block = document.createElement("div");
+      block.className = "palette-photos-block";
+      block.dataset.paletteId = String(paletteId);
+      block.innerHTML = `
+        <div class="palette-photos-header">
+          <span class="photos-title">Project Photos</span>
+          <span class="muted photos-count">0 approved</span>
+        </div>
+        <div class="photo-series-strip"></div>
+        <form class="photo-submit-form" style="display: none;">
+          <input type="file" accept="image/jpeg,image/png,image/webp" class="photo-file-input" required />
+          <input type="text" placeholder="Project note (optional)..." class="photo-caption-input" />
+          <button type="submit" class="btn-sm btn-primary">+ Photo</button>
+          <span class="photo-submit-status muted"></span>
+        </form>
+        <div class="admin-pending-photos" style="display: none;"></div>
+      `;
+      return block;
+    }
+
+    async function refreshPalettePhotos(paletteId) {
+      const block = document.querySelector(`.palette-photos-block[data-palette-id="${CSS.escape(String(paletteId))}"]`);
+      if (!block) return;
+
+      const query = isAdmin ? "?include_pending=true" : "";
+      try {
+        const res = await fetch(`/api/palettes/${encodeURIComponent(paletteId)}/photos${query}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const photos = Array.isArray(data) ? data : (data.photos || []);
+        const approved = photos.filter((p) => p.status === "approved" || !p.status);
+        const pending = isAdmin ? photos.filter((p) => p.status === "pending") : [];
+        renderPhotoSection(block, paletteId, approved, pending, { isMember, isAdmin });
+      } catch {
+        // Ignore transient fetch errors
+      }
+    }
+
+    function renderPhotoSection(cardEl, paletteId, approvedPhotos, pendingPhotos, { isMember: member, isAdmin: admin }) {
+      const stripEl = cardEl.querySelector(".photo-series-strip");
+      const countEl = cardEl.querySelector(".photos-count");
+      const formEl = cardEl.querySelector(".photo-submit-form");
+      const statusEl = cardEl.querySelector(".photo-submit-status");
+      const pendingEl = cardEl.querySelector(".admin-pending-photos");
+
+      countEl.textContent = `${approvedPhotos.length} approved`;
+
+      stripEl.innerHTML = approvedPhotos.length
+        ? approvedPhotos.map((p) => `
+            <figure class="photo-thumb-item">
+              <img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.caption || "Project photo")}" loading="lazy" />
+              ${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}
+            </figure>
+          `).join("")
+        : `<span class="muted" style="font-size: 0.82rem;">No project photos yet.</span>`;
+
+      if (member || admin) {
+        formEl.style.display = "flex";
+        formEl.onsubmit = async (e) => {
+          e.preventDefault();
+          const fileInput = formEl.querySelector(".photo-file-input");
+          const captionInput = formEl.querySelector(".photo-caption-input");
+          if (!fileInput.files.length) return;
+
+          const body = new FormData();
+          body.append("file", fileInput.files[0]);
+          if (captionInput.value.trim()) body.append("caption", captionInput.value.trim());
+
+          statusEl.textContent = "Uploading...";
+          const res = await fetch(`/api/palettes/${encodeURIComponent(paletteId)}/photos`, { method: "POST", body });
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok) {
+            statusEl.textContent = data.detail || "Upload failed.";
+            return;
+          }
+
+          fileInput.value = "";
+          captionInput.value = "";
+          statusEl.textContent = admin
+            ? "Photo published to palette."
+            : "Submitted for admin approval.";
+          await refreshPalettePhotos(paletteId);
+        };
+      }
+
+      if (admin && pendingPhotos.length) {
+        pendingEl.style.display = "block";
+        pendingEl.innerHTML = `
+          <div class="pending-label">Pending Approval (${pendingPhotos.length})</div>
+          ${pendingPhotos.map((p) => `
+            <div class="pending-photo-row" data-photo-id="${escapeHtml(p.id)}">
+              <img src="${escapeHtml(p.url)}" alt="Pending submission" class="pending-mini-thumb" />
+              <span class="muted" style="flex: 1;">${escapeHtml(p.caption || "No caption")}</span>
+              <button type="button" class="btn-sm btn-primary approve-photo-btn">Approve</button>
+              <button type="button" class="btn-sm reject-photo-btn">Reject</button>
+            </div>
+          `).join("")}
+        `;
+
+        pendingEl.querySelectorAll(".approve-photo-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const photoId = btn.closest(".pending-photo-row").dataset.photoId;
+            await fetch(`/api/palette-photos/${encodeURIComponent(photoId)}/approve`, { method: "POST" });
+            await refreshPalettePhotos(paletteId);
+          });
+        });
+
+        pendingEl.querySelectorAll(".reject-photo-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const photoId = btn.closest(".pending-photo-row").dataset.photoId;
+            await fetch(`/api/palette-photos/${encodeURIComponent(photoId)}/reject`, { method: "POST" });
+            await refreshPalettePhotos(paletteId);
+          });
+        });
+      } else {
+        pendingEl.style.display = "none";
+        pendingEl.innerHTML = "";
+      }
+    }
+
     (async function init() {
       selectedIds = readInitialIds();
+      updateReverseButtonState();
       await syncTier();
       await renderComparison();
     })();
