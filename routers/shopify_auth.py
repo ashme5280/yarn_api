@@ -1261,6 +1261,41 @@ async def proxy_delete_palette_photo(
     return {"deleted": True, "id": photo_id}
 
 
+@proxy_router.get("/api/palettes/share/{share_slug}")
+async def proxy_get_shared_palette_by_slug(
+    share_slug: str,
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    from models.palettes import SharedPalette
+    from routers.palettes import _serialize_palettes
+
+    palette = db.scalar(
+        select(SharedPalette).where(SharedPalette.share_slug == share_slug.strip())
+    )
+    if not palette:
+        raise HTTPException(status_code=404, detail="Shared palette not found")
+
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    viewer_email: str | None = None
+    viewer_is_admin = False
+
+    if customer_id:
+        customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
+        if is_member:
+            viewer_email = (
+                (customer_email or "").strip().lower()
+                or f"shopify-{customer_id}@member.local"
+            )
+
+    return _serialize_palettes(
+        db,
+        [palette],
+        viewer_email=viewer_email,
+        viewer_is_admin=viewer_is_admin,
+    )[0]
+
+
 def build_shopify_router(require_admin_dep) -> APIRouter:
     """Attaches admin guard to routes so there is no circular import with main.py."""
     guarded_router = APIRouter(
