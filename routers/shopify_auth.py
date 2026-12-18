@@ -9,15 +9,26 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from deps import get_db, verify_shopify_app_proxy, require_admin
-from import_yarns import Brand, YarnColorway, YarnLine
-
+from deps import delta_e_76, get_db, verify_shopify_app_proxy, require_admin
+from import_yarns import (
+    Brand,
+    ColorFamily,
+    ColorTag,
+    FiberContent,
+    YarnColorway,
+    YarnColorwayTag,
+    YarnLine,
+    YarnLineFiber,
+    YarnWeight,
+    hex_to_lab,
+)
+from routers.public import AIPaletteRequest, generate_ai_yarn_palette
 
 router = APIRouter(prefix="/api/admin/shopify", tags=["admin-shopify"])
 membership_router = APIRouter(tags=["membership"])
@@ -441,28 +452,100 @@ async def check_customer_membership_by_id(customer_id: str) -> tuple[str | None,
     return email, (MEMBER_TAG in tags), sorted(tags)
 
 
+async def _resolve_proxy_member(proxy_ctx: dict) -> tuple[str | None, bool]:
+    """Returns (customer_email, is_member) from a verified Shopify App Proxy context."""
+    customer_id = proxy_ctx.get("logged_in_customer_id")
+    if not customer_id:
+        return None, False
+    email, is_member, _ = await check_customer_membership_by_id(customer_id)
+    return email, is_member
+
+
+@proxy_router.get("/lookups")
+def proxy_get_lookups(
+    _proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    brands = [
+        b for b in db.scalars(select(Brand.name).order_by(Brand.name.asc())).all() if b
+    ]
+
+    weight_rows = db.execute(
+        select(YarnWeight.weight_number, YarnWeight.name)
+        .join(YarnLine, YarnLine.yarn_weight_id == YarnWeight.id)
+        .distinct()
+        .order_by(YarnWeight.weight_number.asc())
+    ).all()
+    weights = [
+        {"number": num, "name": name}
+        for num, name in weight_rows
+        if num is not None and name
+    ]
+
+    fibers = [
+        f
+        for f in db.scalars(
+            select(FiberContent.name)
+            .join(YarnLineFiber, YarnLineFiber.fiber_id == FiberContent.id)
+            .distinct()
+            .order_by(FiberContent.name.asc())
+        ).all()
+        if f
+    ]
+
+    color_families = [
+        cf
+        for cf in db.scalars(
+            select(ColorFamily.name)
+            .join(YarnColorway, YarnColorway.color_family_id == ColorFamily.id)
+            .where(YarnColorway.is_hidden.is_(False))
+            .distinct()
+            .order_by(ColorFamily.name.asc())
+        ).all()
+        if cf
+    ]
+
+    color_tags = [
+        t for t in db.scalars(select(ColorTag.name).order_by(ColorTag.name.asc())).all() if t
+    ]
+
+    return {
+        "brands": brands,
+        "weights": weights,
+        "fibers": fibers,
+        "color_families": color_families,
+        "color_tags": color_tags,
+    }
+
+
 @proxy_router.get("/search")
 async def proxy_search_yarns(
     q: str = Query(default="", max_length=100),
-    limit: int = Query(default=20, ge=1, le=50),
+    brand: str | None = None,
+    weight: str | None = None,
+    fiber: str | None = None,
+    color_family: str | None = None,
+    tag: str | None = None,
+    brand_color_name: str | None = None,
+    undertone: str | None = None,
+    hex: str | None = None,
+    limit: int = Query(default=25, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
     proxy_ctx: dict = Depends(verify_shopify_app_proxy),
     db: Session = Depends(get_db),
 ):
-    customer_id = proxy_ctx["logged_in_customer_id"]
-    is_member = False
+    _, is_member = await _resolve_proxy_member(proxy_ctx)
 
-    if customer_id:
-        _, is_member, _ = await check_customer_membership_by_id(customer_id)
-
-    # Enforce tier caps server-side
     max_results = MEMBER_TIER_RESULT_LIMIT if is_member else FREE_TIER_RESULT_LIMIT
     effective_limit = min(limit, max_results)
     tier = "member" if is_member else "free"
 
     stmt = (
-        select(YarnColorway, YarnLine, Brand)
+        select(YarnColorway, YarnLine, Brand, YarnWeight, ColorFamily)
         .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
         .join(Brand, YarnLine.brand_id == Brand.id)
+        .outerjoin(YarnWeight, YarnLine.yarn_weight_id == YarnWeight.id)
+        .outerjoin(ColorFamily, YarnColorway.color_family_id == ColorFamily.id)
         .where(YarnColorway.is_hidden.is_(False))
     )
 
@@ -478,22 +561,123 @@ async def proxy_search_yarns(
             )
         )
 
-    rows = db.execute(stmt.limit(effective_limit + 1)).all()
-    has_more = len(rows) > effective_limit
-    rows = rows[:effective_limit]
+    if brand and brand.strip():
+        stmt = stmt.where(Brand.name == brand.strip())
+
+    if weight and weight.strip():
+        w_str = weight.strip()
+        if w_str.isdigit():
+            stmt = stmt.where(YarnWeight.weight_number == int(w_str))
+        else:
+            stmt = stmt.where(YarnWeight.name.ilike(f"%{w_str}%"))
+
+    if fiber and fiber.strip():
+        stmt = stmt.where(
+            exists(
+                select(YarnLineFiber.id)
+                .join(FiberContent, FiberContent.id == YarnLineFiber.fiber_id)
+                .where(
+                    YarnLineFiber.yarn_line_id == YarnLine.id,
+                    FiberContent.name.ilike(f"%{fiber.strip()}%"),
+                )
+            )
+        )
+
+    if brand_color_name and brand_color_name.strip():
+        stmt = stmt.where(
+            YarnColorway.brand_color_name.ilike(f"%{brand_color_name.strip()}%")
+        )
+
+    if color_family and color_family.strip():
+        stmt = stmt.where(ColorFamily.name == color_family.strip())
+
+    if tag and tag.strip():
+        stmt = stmt.where(
+            exists(
+                select(YarnColorwayTag.id)
+                .join(ColorTag, ColorTag.id == YarnColorwayTag.tag_id)
+                .where(
+                    YarnColorwayTag.colorway_id == YarnColorway.id,
+                    func.lower(ColorTag.name) == tag.strip().lower(),
+                )
+            )
+        )
+
+    if undertone and undertone.strip():
+        tone = undertone.strip().lower()
+        if tone == "red":
+            stmt = stmt.where(YarnColorway.lab_a.is_not(None), YarnColorway.lab_a > 10.0)
+        elif tone == "green":
+            stmt = stmt.where(YarnColorway.lab_a.is_not(None), YarnColorway.lab_a < -10.0)
+        elif tone == "yellow":
+            stmt = stmt.where(YarnColorway.lab_b.is_not(None), YarnColorway.lab_b > 10.0)
+        elif tone == "blue":
+            stmt = stmt.where(YarnColorway.lab_b.is_not(None), YarnColorway.lab_b < -10.0)
+        elif tone == "light":
+            stmt = stmt.where(YarnColorway.lab_l.is_not(None), YarnColorway.lab_l >= 72.0)
+        elif tone == "dark":
+            stmt = stmt.where(YarnColorway.lab_l.is_not(None), YarnColorway.lab_l <= 32.0)
+        elif tone == "muted":
+            stmt = stmt.where(
+                YarnColorway.lab_a.is_not(None),
+                YarnColorway.lab_b.is_not(None),
+                (YarnColorway.lab_a * YarnColorway.lab_a + YarnColorway.lab_b * YarnColorway.lab_b) <= 225.0,
+            )
+
+    target_lab: tuple[float | None, float | None, float | None] | None = None
+    if hex and hex.strip():
+        lab = hex_to_lab(hex.strip())
+        if lab and lab[0] is not None:
+            target_lab = lab
+
+    rows = db.execute(stmt).all()
+
+    scored = []
+    for colorway, yarn_line, brand_row, weight_row, cf_row in rows:
+        de = (
+            delta_e_76(
+                target_lab[0],
+                target_lab[1],
+                target_lab[2],
+                colorway.lab_l,
+                colorway.lab_a,
+                colorway.lab_b,
+            )
+            if target_lab is not None
+            else None
+        )
+        scored.append((de, colorway, yarn_line, brand_row, weight_row, cf_row))
+
+    if target_lab is not None:
+        scored.sort(
+            key=lambda item: (
+                item[0] is None,
+                item[0] if item[0] is not None else 999999.0,
+                item[1].id,
+            )
+        )
+    else:
+        scored.sort(key=lambda item: item[1].id)
+
+    total = len(scored)
+    page = scored[offset : offset + effective_limit]
+    has_more = (offset + effective_limit) < total
 
     results = []
-    for colorway, yarn_line, brand in rows:
+    for de, colorway, yarn_line, brand_row, weight_row, cf_row in page:
         item = {
             "id": colorway.id,
             "sku": colorway.sku,
-            "brand": brand.name,
+            "brand": brand_row.name,
             "product_name": yarn_line.product_name,
             "color_name": colorway.brand_color_name,
             "color_code": colorway.brand_color_code,
             "hex": colorway.hex_color,
+            "color_family": cf_row.name if cf_row else None,
+            "weight_number": weight_row.weight_number if weight_row else None,
+            "weight_name": weight_row.name if weight_row else None,
+            "delta_e": de,
         }
-        # Only expose CIELAB color data to active members
         if is_member:
             item.update(
                 {
@@ -507,11 +691,66 @@ async def proxy_search_yarns(
     return {
         "tier": tier,
         "query": cleaned_q,
+        "total": total,
         "count": len(results),
         "limit": effective_limit,
+        "offset": offset,
         "has_more": has_more,
         "results": results,
     }
+
+
+@proxy_router.post("/yarns/ai-palette")
+async def proxy_generate_ai_yarn_palette(
+    payload: AIPaletteRequest,
+    request: Request,
+    response: Response,
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    _, is_member = await _resolve_proxy_member(proxy_ctx)
+    if not is_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required for AI palette generation.",
+        )
+
+    # Never allow hidden colorways through the storefront proxy
+    safe_payload = payload.model_copy(update={"include_hidden": False})
+    return await generate_ai_yarn_palette(
+        payload=safe_payload,
+        request=request,
+        response=response,
+        tier="member",
+        db=db,
+    )
+
+
+@proxy_router.get("/api/palettes/tags")
+def proxy_get_palette_tags(
+    _proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+):
+    # Reuse your curated tag list from palette_and_color_tags.py / routers/palettes.py
+    from palette_and_color_tags import CURATED_PALETTE_TAGS
+
+    return {"curated": list(CURATED_PALETTE_TAGS)}
+
+
+@proxy_router.post("/api/palettes")
+async def proxy_create_palette(
+    payload: dict[str, Any],
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    _, is_member = await _resolve_proxy_member(proxy_ctx)
+    if not is_member:
+        payload = {**payload, "is_public_gallery": False, "tags": []}
+
+    # Delegate to your existing create_palette handler in routers/palettes.py
+    from routers.palettes import PaletteCreateRequest, create_palette
+
+    req_model = PaletteCreateRequest.model_validate(payload)
+    return create_palette(payload=req_model, db=db)
 
 
 def build_shopify_router(require_admin_dep) -> APIRouter:
