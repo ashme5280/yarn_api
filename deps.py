@@ -20,7 +20,8 @@ ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "")
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "dev-secret-change-me")
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./yarns.db")
 MEMBER_REQUIRED_TAG = "the-knotty-club"
-SHOPIFY_CLIENT_SECRET = os.environ.get("SHOPIFY_CLIENT_SECRET", "")
+SHOPIFY_API_SECRET = os.environ.get("SHOPIFY_API_SECRET", "").strip()
+SHOPIFY_CLIENT_SECRET = os.environ.get("SHOPIFY_CLIENT_SECRET", "").strip()
 MAX_TIMESTAMP_AGE_SECONDS = 300  # 5 minutes to prevent replay attacks
 
 UserTier = Literal["free", "member", "admin"]
@@ -132,10 +133,11 @@ def require_admin(
 
 def verify_shopify_app_proxy(request: Request) -> dict:
     """Verify Shopify App Proxy HMAC-SHA256 signature and return trusted shop/customer context."""
-    if not SHOPIFY_CLIENT_SECRET:
+    proxy_secret = SHOPIFY_API_SECRET
+    if not proxy_secret:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Shopify client secret is not configured",
+            detail="Shopify API secret is not configured",
         )
 
     params = defaultdict(list)
@@ -172,7 +174,7 @@ def verify_shopify_app_proxy(request: Request) -> dict:
     message = "".join(sorted_pairs).encode("utf-8")
 
     expected_signature = hmac.new(
-        SHOPIFY_CLIENT_SECRET.encode("utf-8"),
+        proxy_secret.encode("utf-8"),
         message,
         hashlib.sha256,
     ).hexdigest()

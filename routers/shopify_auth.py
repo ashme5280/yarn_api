@@ -26,9 +26,27 @@ FREE_TIER_RESULT_LIMIT = 5
 MEMBER_TIER_RESULT_LIMIT = 50
 proxy_router = APIRouter(prefix="/proxy/yarn", tags=["shopify-proxy"])
 
-SHOPIFY_SHOP = os.environ.get("SHOPIFY_SHOP", "").strip()
+SHOPIFY_SHOP_RAW = os.environ.get("SHOPIFY_SHOP", "").strip()
+SHOPIFY_SHOP = (
+    SHOPIFY_SHOP_RAW.removeprefix("https://")
+    .removeprefix("http://")
+    .split("/", 1)[0]
+    .removesuffix(".myshopify.com")
+)
+
 SHOPIFY_CLIENT_ID = os.environ.get("SHOPIFY_CLIENT_ID", "").strip()
 SHOPIFY_CLIENT_SECRET = os.environ.get("SHOPIFY_CLIENT_SECRET", "").strip()
+SHOPIFY_ADMIN_CLIENT_ID = (
+    os.environ.get("SHOPIFY_ADMIN_CLIENT_ID")
+    or os.environ.get("SHOPIFY_API_CLIENT_ID")
+    or ""
+).strip()
+SHOPIFY_ADMIN_CLIENT_SECRET = (
+    os.environ.get("SHOPIFY_ADMIN_CLIENT_SECRET")
+    or os.environ.get("SHOPIFY_API_SECRET")
+    or ""
+).strip()
+SHOPIFY_ADMIN_ACCESS_TOKEN = os.environ.get("SHOPIFY_ADMIN_ACCESS_TOKEN", "").strip()
 SHOPIFY_API_VERSION = os.environ.get("SHOPIFY_API_VERSION", "2026-10").strip()
 SHOPIFY_OAUTH_AUTHORIZE_URL = os.environ.get("SHOPIFY_OAUTH_AUTHORIZE_URL", "").strip()
 SHOPIFY_OAUTH_TOKEN_URL = os.environ.get("SHOPIFY_OAUTH_TOKEN_URL", "").strip()
@@ -142,6 +160,9 @@ def _clear_shopify_session(request: Request) -> None:
 
 
 async def get_shopify_admin_token(force_refresh: bool = False) -> str:
+    if SHOPIFY_ADMIN_ACCESS_TOKEN:
+        return SHOPIFY_ADMIN_ACCESS_TOKEN
+
     now = time.time()
     cached_token = _shopify_token_cache["access_token"]
     expires_at = float(_shopify_token_cache["expires_at"])
@@ -156,10 +177,14 @@ async def get_shopify_admin_token(force_refresh: bool = False) -> str:
         if not force_refresh and cached_token and now < (expires_at - 120):
             return str(cached_token)
 
-        if not (SHOPIFY_SHOP and SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET):
+        if not (SHOPIFY_SHOP and SHOPIFY_ADMIN_CLIENT_ID and SHOPIFY_ADMIN_CLIENT_SECRET):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Shopify credentials not configured (SHOPIFY_SHOP, SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET).",
+                detail=(
+                    "Shopify Admin credentials not configured "
+                    "(SHOPIFY_SHOP and SHOPIFY_ADMIN_ACCESS_TOKEN, or "
+                    "SHOPIFY_ADMIN_CLIENT_ID + SHOPIFY_ADMIN_CLIENT_SECRET)."
+                ),
             )
 
         token_url = f"https://{SHOPIFY_SHOP}.myshopify.com/admin/oauth/access_token"
@@ -168,8 +193,8 @@ async def get_shopify_admin_token(force_refresh: bool = False) -> str:
                 token_url,
                 data={
                     "grant_type": "client_credentials",
-                    "client_id": SHOPIFY_CLIENT_ID,
-                    "client_secret": SHOPIFY_CLIENT_SECRET,
+                    "client_id": SHOPIFY_ADMIN_CLIENT_ID,
+                    "client_secret": SHOPIFY_ADMIN_CLIENT_SECRET,
                 },
             )
 
@@ -247,7 +272,7 @@ async def fetch_authenticated_customer_profile(
     """Resolves the signed-in Shopify customer's email and tags."""
     customer_email = _extract_email_from_id_token(token_data.get("id_token"))
 
-    if not customer_email and access_token:
+    if not customer_email and access_token and SHOPIFY_SHOP:
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 userinfo_resp = await client.get(
