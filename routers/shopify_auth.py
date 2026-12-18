@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from deps import get_db, verify_shopify_app_proxy
+from deps import get_db, verify_shopify_app_proxy, require_admin
 from import_yarns import Brand, YarnColorway, YarnLine
 
 
@@ -396,6 +396,7 @@ def shopify_logout(request: Request):
 async def verify_knotty_club_membership(
     payload: VerifyMemberRequest,
     request: Request,
+    _is_admin: bool = Depends(require_admin),  # import from deps
 ):
     cleaned_email = payload.email.strip().lower()
     data = await shopify_admin_graphql(
@@ -412,15 +413,12 @@ async def verify_knotty_club_membership(
             matched_tags.update(_normalize_tags(node.get("tags")))
 
     has_club_tag = MEMBER_TAG in matched_tags
-    request.session["shopify_authenticated"] = True
-    request.session["member_email"] = cleaned_email
-    request.session["member_tags"] = sorted(matched_tags)
-    request.session["is_knotty_club_member"] = has_club_tag
 
+    # Do NOT set request.session["shopify_authenticated"] from an unverified email POST.
     return {
         "email": cleaned_email,
         "has_the_knotty_club_tag": has_club_tag,
-        "tier": "admin" if request.session.get("is_admin") is True else ("member" if has_club_tag else "free"),
+        "tags": sorted(matched_tags),
     }
 
 

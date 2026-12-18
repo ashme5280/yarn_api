@@ -40,6 +40,8 @@ app = FastAPI(title="YarnAPI", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
+    same_site="lax",
+    https_only=True,
 )
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

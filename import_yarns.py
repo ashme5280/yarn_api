@@ -686,4 +686,15 @@ def create_all_tables(database_url: str | None = None) -> None:
 
 
 if __name__ == "__main__":
-    import_yarns(EXCEL_PATH, DATABASE_URL)
+    import sys
+
+    files = [Path(p) for p in sys.argv[1:]] if len(sys.argv) > 1 else [
+        Path("ILoveThisYarnBrand.xlsx"),
+        Path("LoopsandThreads.xlsx"),
+        Path("PremierYarnBrand.xlsx"),
+    ]
+    for excel_path in files:
+        if not excel_path.exists():
+            print(f"Skipping missing file: {excel_path}")
+            continue
+        import_yarns(excel_path, DATABASE_URL)
