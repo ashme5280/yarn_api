@@ -947,8 +947,12 @@
       document.getElementById("memberDialogMsg").textContent = "";
       memberDialog.showModal();
     };
-    document.getElementById("openMemberVerifyBtn").addEventListener("click", openMemberModal);
-    document.getElementById("gateVerifyClickBtn").addEventListener("click", openMemberModal);
+    const startShopifyLogin = () => {
+      window.location.href = `/auth/shopify/login?next=${encodeURIComponent(window.location.pathname || "/")}`;
+    };
+
+    document.getElementById("openMemberVerifyBtn").addEventListener("click", startShopifyLogin);
+    document.getElementById("gateVerifyClickBtn").addEventListener("click", startShopifyLogin);
     document.getElementById("closeMemberDialogBtn").addEventListener("click", () => memberDialog.close());
 
     document.getElementById("memberVerifyForm").addEventListener("submit", async (e) => {

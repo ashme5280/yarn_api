@@ -1,25 +1,48 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI, Header, HTTPException, Request, status
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
 from deps import (
     SESSION_SECRET,
+    engine,
     get_user_tier,
     is_actual_admin_request,
     require_admin,
 )
+from models.palettes import Base
 from routers.admin_colorways import router as admin_colorways_router
-from routers.public import router as public_router
-from routers.shopify_auth import build_shopify_router, membership_router
 from routers.palettes import router as palettes_router
+from routers.public import router as public_router
+from routers.shopify_auth import (
+    build_shopify_router,
+    membership_router,
+    oauth_router,
+    proxy_router,
+)
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
 
 
-app = FastAPI(title="YarnAPI")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(title="YarnAPI", lifespan=lifespan)
 
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
 )
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 class AdminViewAsRequest(BaseModel):
@@ -79,5 +102,6 @@ def update_admin_view_as(
 app.include_router(public_router)
 app.include_router(admin_colorways_router)
 app.include_router(membership_router)
+app.include_router(oauth_router)
 app.include_router(palettes_router)
 app.include_router(build_shopify_router(require_admin))

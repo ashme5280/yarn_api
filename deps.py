@@ -1,11 +1,14 @@
+import hashlib
 import hmac
 import math
 import os
+import time
+from collections import defaultdict
 from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Header, HTTPException, Request, status, APIRouter, Depends
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,8 +20,11 @@ ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "")
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "dev-secret-change-me")
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./yarns.db")
 MEMBER_REQUIRED_TAG = "the-knotty-club"
+SHOPIFY_CLIENT_SECRET = os.environ.get("SHOPIFY_CLIENT_SECRET", "")
+MAX_TIMESTAMP_AGE_SECONDS = 300  # 5 minutes to prevent replay attacks
 
 UserTier = Literal["free", "member", "admin"]
+PreviewTier = Literal["free", "member"]
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
@@ -31,90 +37,6 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-def is_admin_request(
-    request: Request,
-    x_admin_token: str | None = None,
-) -> bool:
-    if request.session.get("is_admin") is True:
-        return True
-    expected_token = getattr(request.app.state, "admin_token", None)
-    if expected_token and x_admin_token and hmac.compare_digest(x_admin_token, expected_token):
-        return True
-    return False
-
-
-def has_knotty_club_membership(request: Request) -> bool:
-    """Checks session flags/tag lists populated by Shopify Customer Account OAuth."""
-    if request.session.get("is_knotty_club_member") is True:
-        return True
-
-    for key in ("member_tags", "customer_tags", "tags"):
-        raw_tags = request.session.get(key)
-        if isinstance(raw_tags, str):
-            tags = {t.strip().lower() for t in raw_tags.split(",") if t.strip()}
-        elif isinstance(raw_tags, (list, tuple, set)):
-            tags = {str(t).strip().lower() for t in raw_tags if str(t).strip()}
-        else:
-            tags = set()
-
-        if MEMBER_REQUIRED_TAG in tags:
-            return True
-
-    return False
-
-
-def is_member_request(
-    request: Request,
-    x_admin_token: str | None = None,
-) -> bool:
-    """Admin is a superset of Member; otherwise requires the-knotty-club tag."""
-    return is_admin_request(request, x_admin_token) or has_knotty_club_membership(request)
-
-
-def get_user_tier(
-    request: Request,
-    x_admin_token: str | None = Header(default=None),
-) -> UserTier:
-    if is_admin_request(request, x_admin_token):
-        return "admin"
-    if has_knotty_club_membership(request):
-        return "member"
-    return "free"
-
-
-def require_member(
-    request: Request,
-    x_admin_token: str | None = Header(default=None),
-) -> UserTier:
-    tier = get_user_tier(request, x_admin_token)
-    if tier in ("member", "admin"):
-        return tier
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Active 'the-knotty-club' membership required for AI palette features.",
-    )
-
-
-def require_admin(
-    request: Request,
-    x_admin_token: str | None = Header(default=None),
-) -> bool:
-    if is_admin_request(request, x_admin_token):
-        return True
-    if not ADMIN_PASSCODE:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin passcode is not configured",
-        )
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Admin authentication required",
-    )
-
-
-PreviewTier = Literal["free", "member"]
 
 
 def is_actual_admin_request(
@@ -134,7 +56,10 @@ is_admin_request = is_actual_admin_request
 
 
 def has_knotty_club_membership(request: Request) -> bool:
-    """Checks session flags/tag lists populated by Shopify Customer Account OAuth or tag check."""
+    """Grants member tier only after Shopify sign-in confirms the 'the-knotty-club' tag."""
+    if not request.session.get("shopify_authenticated"):
+        return False
+
     if request.session.get("is_knotty_club_member") is True:
         return True
 
@@ -204,6 +129,67 @@ def require_admin(
         detail="Admin authentication required",
     )
 
+
+def verify_shopify_app_proxy(request: Request) -> dict:
+    """Verify Shopify App Proxy HMAC-SHA256 signature and return trusted shop/customer context."""
+    if not SHOPIFY_CLIENT_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Shopify client secret is not configured",
+        )
+
+    params = defaultdict(list)
+    for key, value in request.query_params.multi_items():
+        params[key].append(value)
+
+    signatures = params.pop("signature", None)
+    if not signatures or not signatures[0]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Missing Shopify signature",
+        )
+    incoming_signature = signatures[0]
+
+    timestamps = params.get("timestamp")
+    if timestamps:
+        try:
+            req_time = int(timestamps[0])
+            if abs(time.time() - req_time) > MAX_TIMESTAMP_AGE_SECONDS:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Expired request timestamp",
+                )
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid timestamp format",
+            )
+
+    sorted_pairs = [
+        f"{key}={','.join(params[key])}"
+        for key in sorted(params.keys())
+    ]
+    message = "".join(sorted_pairs).encode("utf-8")
+
+    expected_signature = hmac.new(
+        SHOPIFY_CLIENT_SECRET.encode("utf-8"),
+        message,
+        hashlib.sha256,
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected_signature, incoming_signature):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid Shopify signature",
+        )
+
+    customer_id_list = params.get("logged_in_customer_id", [""])
+    customer_id = customer_id_list[0].strip() or None
+
+    return {
+        "shop": params.get("shop", [""])[0],
+        "logged_in_customer_id": customer_id,
+    }
 
 def ciede2000(
     l1: float | None,
