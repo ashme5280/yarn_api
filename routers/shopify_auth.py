@@ -5,11 +5,22 @@ import json
 import os
 import secrets
 import time
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import exists, func, or_, select
@@ -736,21 +747,518 @@ def proxy_get_palette_tags(
     return {"curated": list(CURATED_PALETTE_TAGS)}
 
 
-@proxy_router.post("/api/palettes")
+@proxy_router.post("/api/palettes", status_code=status.HTTP_201_CREATED)
 async def proxy_create_palette(
     payload: dict[str, Any],
     proxy_ctx: dict = Depends(verify_shopify_app_proxy),
     db: Session = Depends(get_db),
 ):
-    _, is_member = await _resolve_proxy_member(proxy_ctx)
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to create shared palettes.",
+        )
+
+    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
     if not is_member:
-        payload = {**payload, "is_public_gallery": False, "tags": []}
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to create shared palettes.",
+        )
 
-    # Delegate to your existing create_palette handler in routers/palettes.py
-    from routers.palettes import PaletteCreateRequest, create_palette
+    from routers.palettes import (
+        CreateSharedPaletteRequest,
+        create_shared_palette_record,
+    )
 
-    req_model = PaletteCreateRequest.model_validate(payload)
-    return create_palette(payload=req_model, db=db)
+    req_model = CreateSharedPaletteRequest.model_validate(payload)
+    actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
+
+    return create_shared_palette_record(
+        db=db,
+        payload=req_model,
+        actor_email=actor_email,
+        is_admin=False,
+        allow_public_gallery=True,
+    )
+
+
+@proxy_router.get("/yarns/compare")
+async def proxy_compare_yarns(
+    ids: str = Query(...),
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    _, is_member = await _resolve_proxy_member(proxy_ctx)
+
+    parsed_ids: list[int] = []
+    for part in ids.split(","):
+        cleaned = part.strip()
+        if cleaned.isdigit():
+            val = int(cleaned)
+            if val not in parsed_ids:
+                parsed_ids.append(val)
+
+    if not parsed_ids:
+        return {"tier": "member" if is_member else "free", "items": [], "matrix": {}}
+
+    stmt = (
+        select(YarnColorway, YarnLine, Brand, YarnWeight)
+        .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
+        .join(Brand, YarnLine.brand_id == Brand.id)
+        .outerjoin(YarnWeight, YarnLine.yarn_weight_id == YarnWeight.id)
+        .where(
+            YarnColorway.id.in_(parsed_ids),
+            YarnColorway.is_hidden.is_(False),
+        )
+    )
+
+    rows_by_id = {cw.id: (cw, line, brand, weight) for cw, line, brand, weight in db.execute(stmt).all()}
+    ordered = [rows_by_id[cid] for cid in parsed_ids if cid in rows_by_id]
+
+    items = []
+    for cw, line, brand, weight in ordered:
+        entry = {
+            "id": cw.id,
+            "sku": cw.sku,
+            "brand_color_name": cw.brand_color_name,
+            "brand_color_code": cw.brand_color_code,
+            "hex_color": cw.hex_color if is_member else None,
+            "yarn_line": {
+                "brand": brand.name,
+                "product_name": line.product_name,
+                "weight_number": weight.weight_number if weight else None,
+                "weight_name": weight.name if weight else None,
+            },
+        }
+        if is_member:
+            entry["lab"] = {"l": cw.lab_l, "a": cw.lab_a, "b": cw.lab_b}
+        items.append(entry)
+
+    matrix: dict[str, dict[str, float | None]] = {}
+    if is_member:
+        for a, _, _, _ in ordered:
+            a_key = str(a.id)
+            matrix[a_key] = {}
+            for b, _, _, _ in ordered:
+                b_key = str(b.id)
+                if a.id == b.id:
+                    matrix[a_key][b_key] = 0.0
+                else:
+                    matrix[a_key][b_key] = delta_e_76(
+                        a.lab_l, a.lab_a, a.lab_b, b.lab_l, b.lab_a, b.lab_b
+                    )
+
+    return {
+        "tier": "member" if is_member else "free",
+        "items": items,
+        "matrix": matrix,
+    }
+
+
+@proxy_router.get("/api/palettes/gallery")
+async def proxy_list_gallery_palettes(
+    tag: list[str] | None = Query(default=None),
+    q: str | None = Query(default=None),
+    sort: Literal["newest", "popular"] = Query(default="newest"),
+    pinned_only: bool = Query(default=False),
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to view the community gallery.",
+        )
+
+    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
+    if not is_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to view the community gallery.",
+        )
+
+    from models.palettes import (
+        PaletteTag,
+        SharedPalette,
+        SharedPaletteReaction,
+        SharedPaletteTag,
+    )
+    from routers.palettes import _serialize_palettes
+
+    viewer_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
+    stmt = select(SharedPalette).where(SharedPalette.is_public_gallery.is_(True))
+
+    if pinned_only:
+        pinned_subq = select(SharedPaletteReaction.palette_id).where(
+            SharedPaletteReaction.member_email == viewer_email,
+            SharedPaletteReaction.reaction_type == "crochet_hook",
+        )
+        stmt = stmt.where(SharedPalette.id.in_(pinned_subq))
+
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(SharedPalette.title.ilike(pattern))
+
+    if tag:
+        cleaned_tags = [t.strip().lower() for t in tag if t and t.strip()]
+        for t_name in cleaned_tags:
+            subq = (
+                select(SharedPaletteTag.palette_id)
+                .join(PaletteTag, SharedPaletteTag.tag_id == PaletteTag.id)
+                .where(func.lower(PaletteTag.name) == t_name)
+            )
+            stmt = stmt.where(SharedPalette.id.in_(subq))
+
+    stmt = stmt.order_by(SharedPalette.created_at.desc(), SharedPalette.id.desc())
+    palettes = db.scalars(stmt).all()
+
+    serialized = _serialize_palettes(
+        db,
+        palettes,
+        viewer_email=viewer_email,
+        viewer_is_admin=False,
+    )
+
+    if sort == "popular":
+        serialized.sort(
+            key=lambda p: (
+                p["reactions"]["heart"],
+                p["reactions"]["crochet_hook"],
+                p["id"],
+            ),
+            reverse=True,
+        )
+
+    return {"count": len(serialized), "palettes": serialized}
+
+
+@proxy_router.post("/api/palettes/{palette_id}/react")
+async def proxy_toggle_palette_reaction(
+    palette_id: int,
+    payload: dict[str, Any],
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to react to gallery palettes.",
+        )
+
+    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
+    if not is_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to react to gallery palettes.",
+        )
+
+    from models.palettes import SharedPalette, SharedPaletteReaction
+    from routers.palettes import ToggleReactionRequest, _serialize_palettes
+
+    req_model = ToggleReactionRequest.model_validate(payload)
+    actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
+
+    palette = db.scalar(
+        select(SharedPalette).where(
+            SharedPalette.id == palette_id,
+            SharedPalette.is_public_gallery.is_(True),
+        )
+    )
+    if not palette:
+        raise HTTPException(status_code=404, detail="Gallery palette not found")
+
+    existing = db.scalar(
+        select(SharedPaletteReaction).where(
+            SharedPaletteReaction.palette_id == palette_id,
+            SharedPaletteReaction.member_email == actor_email,
+            SharedPaletteReaction.reaction_type == req_model.reaction_type,
+        )
+    )
+    if existing:
+        db.delete(existing)
+    else:
+        db.add(
+            SharedPaletteReaction(
+                palette_id=palette_id,
+                member_email=actor_email,
+                reaction_type=req_model.reaction_type,
+            )
+        )
+
+    db.commit()
+    return _serialize_palettes(
+        db,
+        [palette],
+        viewer_email=actor_email,
+        viewer_is_admin=False,
+    )[0]
+
+
+@proxy_router.get("/api/palettes/{palette_id}/photos")
+async def proxy_list_palette_photos(
+    palette_id: int,
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    customer_email, is_member, _ = (
+        await check_customer_membership_by_id(customer_id)
+        if customer_id
+        else (None, False, [])
+    )
+
+    from sqlalchemy import func
+    from models.palettes import SharedPalette
+    from routers.palettes import SharedPalettePhoto, _serialize_photo
+
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    viewer_email = (customer_email or "").strip().lower() or None
+
+    photos = db.scalars(
+        select(SharedPalettePhoto)
+        .where(
+            SharedPalettePhoto.palette_id == palette_id,
+            SharedPalettePhoto.status == "approved",
+        )
+        .order_by(SharedPalettePhoto.created_at.desc(), SharedPalettePhoto.id.desc())
+    ).all()
+
+    my_photos = []
+    if is_member and viewer_email:
+        my_rows = db.scalars(
+            select(SharedPalettePhoto)
+            .where(
+                SharedPalettePhoto.palette_id == palette_id,
+                func.lower(SharedPalettePhoto.submitted_by_email) == viewer_email,
+                SharedPalettePhoto.status.in_(["pending", "rejected"]),
+            )
+            .order_by(SharedPalettePhoto.created_at.desc(), SharedPalettePhoto.id.desc())
+        ).all()
+        my_photos = [_serialize_photo(p, can_delete=True) for p in my_rows]
+
+    return {
+        "photos": [
+            _serialize_photo(
+                p,
+                can_delete=bool(
+                    is_member
+                    and viewer_email
+                    and (p.submitted_by_email or "").strip().lower() == viewer_email
+                ),
+            )
+            for p in photos
+        ],
+        "my_photos": my_photos,
+    }
+
+
+@proxy_router.post("/api/palettes/{palette_id}/photos", status_code=status.HTTP_201_CREATED)
+async def proxy_upload_palette_photo(
+    palette_id: int,
+    file: UploadFile = File(...),
+    caption: str | None = Form(default=None),
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to upload project photos.",
+        )
+
+    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
+    if not is_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to upload project photos.",
+        )
+
+    from datetime import datetime, timezone
+    from uuid import uuid4
+    from models.palettes import SharedPalette
+    from routers.palettes import (
+        ALLOWED_PHOTO_CONTENT_TYPES,
+        MAX_PHOTO_BYTES,
+        UPLOAD_DIR,
+        SharedPalettePhoto,
+        _serialize_photo,
+    )
+
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    ext = ALLOWED_PHOTO_CONTENT_TYPES.get((file.content_type or "").lower())
+    if not ext:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported image format. Please upload a JPEG, PNG, or WebP image.",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+    if len(content) > MAX_PHOTO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image exceeds the 5 MB size limit.",
+        )
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}{ext}"
+    (UPLOAD_DIR / filename).write_bytes(content)
+
+    actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
+    clean_caption = (caption or "").strip()[:280] or None
+
+    photo = SharedPalettePhoto(
+        palette_id=palette_id,
+        image_url=f"/static/uploads/palette_photos/{filename}",
+        caption=clean_caption,
+        status="pending",
+        submitted_by_email=actor_email,
+        submitted_by_display_name=actor_email.split("@")[0],
+        reviewed_by_email=None,
+        reviewed_at=None,
+    )
+    db.add(photo)
+    db.commit()
+    db.refresh(photo)
+
+    return {
+        "photo": _serialize_photo(photo, can_delete=True),
+        "requires_approval": True,
+    }
+
+
+@proxy_router.post("/api/palettes/{palette_id}/tags")
+async def proxy_add_palette_tags(
+    palette_id: int,
+    payload: dict[str, Any],
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to tag gallery palettes.",
+        )
+
+    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
+    if not is_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to tag gallery palettes.",
+        )
+
+    from models.palettes import SharedPalette, SharedPaletteTag
+    from routers.palettes import (
+        AddPaletteTagsRequest,
+        _get_or_create_tags,
+        _serialize_palettes,
+    )
+
+    req_model = AddPaletteTagsRequest.model_validate(payload)
+    actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
+
+    palette = db.scalar(
+        select(SharedPalette).where(
+            SharedPalette.id == palette_id,
+            SharedPalette.is_public_gallery.is_(True),
+        )
+    )
+    if not palette:
+        raise HTTPException(status_code=404, detail="Gallery palette not found")
+
+    tags = _get_or_create_tags(db, req_model.tags, created_by_email=actor_email)
+    existing_tag_ids = set(
+        db.scalars(
+            select(SharedPaletteTag.tag_id).where(SharedPaletteTag.palette_id == palette_id)
+        ).all()
+    )
+
+    for tag in tags:
+        if tag.id not in existing_tag_ids:
+            db.add(
+                SharedPaletteTag(
+                    palette_id=palette_id,
+                    tag_id=tag.id,
+                    added_by_email=actor_email,
+                )
+            )
+            existing_tag_ids.add(tag.id)
+
+    db.commit()
+    return _serialize_palettes(
+        db,
+        [palette],
+        viewer_email=actor_email,
+        viewer_is_admin=False,
+    )[0]
+
+
+@proxy_router.delete(
+    "/api/palettes/{palette_id}/photos/{photo_id}",
+    status_code=status.HTTP_200_OK,
+)
+async def proxy_delete_palette_photo(
+    palette_id: int,
+    photo_id: int,
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to delete project photos.",
+        )
+
+    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
+    if not is_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to delete project photos.",
+        )
+
+    from routers.palettes import (
+        SharedPalettePhoto,
+        _compute_can_delete,
+        _delete_uploaded_photo_file,
+    )
+
+    photo = db.scalar(
+        select(SharedPalettePhoto).where(
+            SharedPalettePhoto.id == photo_id,
+            SharedPalettePhoto.palette_id == palette_id,
+        )
+    )
+    if not photo:
+        raise HTTPException(status_code=404, detail="Project photo not found")
+
+    viewer_email = (customer_email or "").strip().lower() or None
+    if not _compute_can_delete(photo, viewer_email=viewer_email, viewer_is_admin=False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete project photos that you uploaded.",
+        )
+
+    _delete_uploaded_photo_file(photo.image_url)
+    db.delete(photo)
+    db.commit()
+    return {"deleted": True, "id": photo_id}
 
 
 def build_shopify_router(require_admin_dep) -> APIRouter:

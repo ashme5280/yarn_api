@@ -96,6 +96,34 @@ def seed_curated_palette_tags(db: Session) -> None:
         db.commit()
 
 
+def _get_or_create_tags(
+    db: Session,
+    raw_tags: list[str],
+    created_by_email: str | None = None,
+) -> list[PaletteTag]:
+    """Normalizes, deduplicates, and returns PaletteTag rows for submitted tag names."""
+    seen: set[str] = set()
+    tags: list[PaletteTag] = []
+
+    for raw_tag in raw_tags:
+        clean_tag = (raw_tag or "").strip().lower()
+        if not clean_tag or len(clean_tag) > 60 or clean_tag in seen:
+            continue
+        seen.add(clean_tag)
+
+        tag_obj = db.scalar(
+            select(PaletteTag).where(func.lower(PaletteTag.name) == clean_tag)
+        )
+        if not tag_obj:
+            tag_obj = PaletteTag(name=clean_tag, is_curated=False)
+            db.add(tag_obj)
+            db.flush()
+
+        tags.append(tag_obj)
+
+    return tags
+
+
 def _current_email(request: Request) -> str | None:
     email = (request.session.get("member_email") or "").strip().lower()
     return email or None
@@ -403,26 +431,33 @@ def get_palette_tags():
     }
 
 
-@router.post("/api/palettes", status_code=status.HTTP_201_CREATED)
-def create_shared_palette(
+def create_shared_palette_record(
+    db: Session,
     payload: CreateSharedPaletteRequest,
-    request: Request,
-    db: Session = Depends(get_db),
-    tier: str = Depends(require_member),
-):
-    """Creates a shareable palette link and optionally publishes it to the Member+Admin gallery."""
-    seed_curated_palette_tags(db)
-    actor = _actor_identifier(request, tier)
-    is_admin = tier == "admin"
+    actor_email: str,
+    is_admin: bool = False,
+    allow_public_gallery: bool = True,
+) -> dict:
+    """Persists a shared palette and returns its serialized representation."""
+    clean_actor = actor_email.strip().lower()
+    if not clean_actor:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Verified member email required to create a shared palette.",
+        )
 
+    seed_curated_palette_tags(db)
+
+    publish_public = bool(payload.is_public_gallery and allow_public_gallery)
     slug = secrets.token_urlsafe(8)
+
     palette = SharedPalette(
         share_slug=slug,
         title=payload.title.strip(),
         description=(payload.description or "").strip() or None,
-        creator_email=actor,
-        creator_display_name=actor.split("@")[0],
-        is_public_gallery=payload.is_public_gallery,
+        creator_email=clean_actor,
+        creator_display_name=clean_actor.split("@")[0],
+        is_public_gallery=publish_public,
     )
     db.add(palette)
     db.flush()
@@ -437,10 +472,12 @@ def create_shared_palette(
             )
         )
 
-    if payload.is_public_gallery and payload.tags:
+    if publish_public and payload.tags:
         curated_map = {
             t.name.lower(): t
-            for t in db.scalars(select(PaletteTag).where(PaletteTag.is_curated.is_(True))).all()
+            for t in db.scalars(
+                select(PaletteTag).where(PaletteTag.is_curated.is_(True))
+            ).all()
         }
         for raw_tag in payload.tags:
             clean_tag = raw_tag.strip().lower()
@@ -450,14 +487,35 @@ def create_shared_palette(
                     SharedPaletteTag(
                         palette_id=palette.id,
                         tag_id=tag_obj.id,
-                        added_by_email=actor,
+                        added_by_email=clean_actor,
                     )
                 )
 
     db.commit()
     return _serialize_palettes(
-        db, [palette], viewer_email=actor, viewer_is_admin=is_admin
+        db,
+        [palette],
+        viewer_email=clean_actor,
+        viewer_is_admin=is_admin,
     )[0]
+
+
+@router.post("/api/palettes", status_code=status.HTTP_201_CREATED)
+def create_shared_palette(
+    payload: CreateSharedPaletteRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Creates a shareable palette link and optionally publishes it to the Member+Admin gallery."""
+    actor = _actor_identifier(request, tier)
+    return create_shared_palette_record(
+        db=db,
+        payload=payload,
+        actor_email=actor,
+        is_admin=(tier == "admin"),
+        allow_public_gallery=True,
+    )
 
 
 @router.get("/api/palettes/share/{share_slug}")
@@ -600,33 +658,23 @@ def add_community_tags_to_palette(
     if not palette:
         raise HTTPException(status_code=404, detail="Gallery palette not found")
 
-    for raw_tag in payload.tags:
-        clean_tag = raw_tag.strip().lower()
-        if not clean_tag or len(clean_tag) > 60:
-            continue
+    tags = _get_or_create_tags(db, payload.tags, created_by_email=actor)
+    existing_tag_ids = set(
+        db.scalars(
+            select(SharedPaletteTag.tag_id).where(SharedPaletteTag.palette_id == palette_id)
+        ).all()
+    )
 
-        tag_obj = db.scalar(
-            select(PaletteTag).where(func.lower(PaletteTag.name) == clean_tag)
-        )
-        if not tag_obj:
-            tag_obj = PaletteTag(name=clean_tag, is_curated=False)
-            db.add(tag_obj)
-            db.flush()
-
-        already_linked = db.scalar(
-            select(SharedPaletteTag).where(
-                SharedPaletteTag.palette_id == palette_id,
-                SharedPaletteTag.tag_id == tag_obj.id,
-            )
-        )
-        if not already_linked:
+    for tag in tags:
+        if tag.id not in existing_tag_ids:
             db.add(
                 SharedPaletteTag(
                     palette_id=palette_id,
-                    tag_id=tag_obj.id,
+                    tag_id=tag.id,
                     added_by_email=actor,
                 )
             )
+            existing_tag_ids.add(tag.id)
 
     db.commit()
     return _serialize_palettes(
@@ -803,7 +851,12 @@ def delete_palette_photo(
     if not photo:
         raise HTTPException(status_code=404, detail="Project photo not found")
 
-    if not _can_delete_photo(photo, request, tier):
+    viewer_email = _current_email(request)
+    if not _compute_can_delete(
+        photo,
+        viewer_email=viewer_email,
+        viewer_is_admin=(tier == "admin"),
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only delete project photos that you uploaded.",
