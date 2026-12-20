@@ -13,6 +13,7 @@ from deps import (
     is_actual_admin_request,
     require_admin,
 )
+import models.suggestions  # noqa: F401 — registers YarnBrandSuggestion on Base.metadata
 from models.palettes import Base
 from routers.admin_colorways import router as admin_colorways_router
 from routers.palettes import router as palettes_router
@@ -23,6 +24,7 @@ from routers.shopify_auth import (
     oauth_router,
     proxy_router,
 )
+from routers.suggestions import router as suggestions_router
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -106,5 +108,6 @@ app.include_router(admin_colorways_router)
 app.include_router(membership_router)
 app.include_router(oauth_router)
 app.include_router(palettes_router)
+app.include_router(suggestions_router)
 app.include_router(build_shopify_router(require_admin))
 app.include_router(proxy_router)

@@ -427,6 +427,9 @@
       </div>
       <a class="btn" href="/compare">Compare (<span id="headerCompareCount">0</span>)</a>
       <a class="btn" id="headerGalleryLink" href="/palettes" style="display: none;">Community Gallery</a>
+      <button type="button" id="open-suggest-brand-btn" class="btn" style="display: none;">
+        Suggest a Yarn Brand
+      </button>
       <button type="button" id="openMemberVerifyBtn">Verify Membership</button>
       <button type="button" id="openAdminLoginBtn">Admin Login</button>
       <button type="button" id="adminLogoutBtn" style="display: none;">Admin Logout</button>
@@ -547,6 +550,40 @@
       <div id="adminActionMsg" class="status-msg"></div>
     </section>
 
+    <!-- Admin Yarn Brand Suggestions Review -->
+    <section class="card" id="adminSuggestionsPanel" style="display: none;" aria-label="Admin Yarn Brand Suggestions">
+      <div class="card-header">
+        <h2 class="card-title">Yarn Brand Suggestions</h2>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <select id="suggestionStatusFilter" aria-label="Filter suggestions by status">
+            <option value="all">All Statuses</option>
+            <option value="pending" selected>Pending</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="added">Added</option>
+          </select>
+          <button type="button" class="btn-sm" id="refreshSuggestionsBtn">Refresh</button>
+        </div>
+      </div>
+      <div id="adminSuggestionsMsg" class="status-msg"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Brand</th>
+              <th>Website</th>
+              <th>Notes</th>
+              <th>Submitted By</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminSuggestionsBody">
+            <tr><td colspan="6" class="muted">Sign in as Admin to review suggestions.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- Results Table -->
     <section class="card" aria-label="Search Results">
       <div class="card-header">
@@ -581,6 +618,62 @@
     <a class="btn btn-sm" href="/compare" id="dockCompareLink">Compare Selected</a>
     <button type="button" class="btn-sm" id="clearSelectionBtn">Clear</button>
   </div>
+
+  <!-- Suggest a Yarn Brand Modal -->
+  <dialog id="suggest-brand-modal" style="max-width: 440px; width: 92%; border-radius: 10px; border: 1px solid #d1d5db; padding: 20px;">
+    <form id="suggest-brand-form" method="dialog">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 style="margin: 0;">Suggest a Yarn Brand</h3>
+        <button type="button" id="close-suggest-brand-btn" aria-label="Close" style="background: none; border: none; font-size: 1.25rem; cursor: pointer;">×</button>
+      </div>
+
+      <label for="brand-name-input" style="display: block; font-weight: 600; margin-top: 10px;">
+        Yarn Brand Name <span style="color: #b91c1c;">*</span>
+      </label>
+      <input
+        id="brand-name-input"
+        name="brand_name"
+        type="text"
+        required
+        maxlength="120"
+        placeholder="e.g. Scheepjes, Drops, Malabrigo"
+        style="width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box;"
+      />
+
+      <label for="brand-website-input" style="display: block; font-weight: 600; margin-top: 12px;">
+        Website (if applicable)
+      </label>
+      <input
+        id="brand-website-input"
+        name="website"
+        type="url"
+        maxlength="255"
+        placeholder="https://example.com"
+        style="width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box;"
+      />
+
+      <label for="brand-notes-input" style="display: block; font-weight: 600; margin-top: 12px;">
+        Notes
+      </label>
+      <textarea
+        id="brand-notes-input"
+        name="notes"
+        rows="3"
+        maxlength="2000"
+        placeholder="Specific yarn lines, weights, fiber types, or why you'd like it added..."
+        style="width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box;"
+      ></textarea>
+
+      <p id="suggest-brand-status" style="margin: 10px 0 0; font-size: 0.9rem;"></p>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+        <button type="button" id="cancel-suggest-brand-btn">Cancel</button>
+        <button type="submit" id="submit-suggest-brand-btn" style="background: #1b5e43; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer;">
+          Submit Suggestion
+        </button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Member Tag Verification Dialog -->
   <dialog id="memberDialog">
@@ -681,6 +774,7 @@
     let currentRows = [];
     let latestAiItems = [];
     let curatedTagsCache = null;
+    let allSuggestions = [];
 
     function getCompareIds() {
       try {
@@ -716,6 +810,7 @@
       const aiCountInput = document.getElementById("aiCountInput");
       const aiGenerateBtn = document.getElementById("aiGenerateBtn");
       const adminPanel = document.getElementById("adminPanel");
+      const suggestionsPanel = document.getElementById("adminSuggestionsPanel");
       const adminColHeader = document.getElementById("adminColHeader");
       const adminIncludeHiddenWrap = document.getElementById("adminIncludeHiddenWrap");
       const adminLoginBtn = document.getElementById("openAdminLoginBtn");
@@ -724,6 +819,7 @@
       const adminPreviewBanner = document.getElementById("adminPreviewBanner");
       const previewModeName = document.getElementById("previewModeName");
       const headerGalleryLink = document.getElementById("headerGalleryLink");
+      const suggestBrandBtn = document.getElementById("open-suggest-brand-btn");
 
       badge.classList.remove("tier-member", "tier-admin");
       if (currentTier === "admin") {
@@ -745,12 +841,18 @@
       aiCountInput.disabled = !canUseAI;
       aiGenerateBtn.disabled = !canUseAI;
       headerGalleryLink.style.display = canUseAI ? "inline-flex" : "none";
+      if (suggestBrandBtn) {
+        suggestBrandBtn.style.display = canUseAI ? "inline-flex" : "none";
+      }
 
       adminPanel.style.display = isAdmin ? "block" : "none";
+      if (suggestionsPanel) {
+        suggestionsPanel.style.display = isAdmin ? "block" : "none";
+      }
       adminColHeader.style.display = isAdmin ? "" : "none";
       adminIncludeHiddenWrap.style.display = isAdmin ? "" : "none";
       adminLoginBtn.style.display = isActualAdmin ? "none" : "";
-      adminLogoutBtn.style.display = isActualAdmin ? "" : "none";
+      adminLogoutBtn.style.display = isActualAdmin ? "" : "";
 
       adminViewAsBar.style.display = isActualAdmin ? "inline-flex" : "none";
       document.getElementById("viewAsAdminBtn").classList.toggle("active-view", isActualAdmin && !viewAsMode);
@@ -763,6 +865,9 @@
         previewModeName.textContent = viewAsMode === "member" ? "Member (the-knotty-club)" : "Free";
       }
 
+      if (isAdmin && typeof window.loadBrandSuggestions === "function") {
+        window.loadBrandSuggestions();
+      }
       if (typeof window.syncAiShareTierUI === "function") {
         window.syncAiShareTierUI();
       }
@@ -941,12 +1046,96 @@
       }
     }
 
+    // Admin Yarn Brand Suggestions
+    function renderBrandSuggestions() {
+      const tbody = document.getElementById("adminSuggestionsBody");
+      const filterVal = document.getElementById("suggestionStatusFilter")?.value || "all";
+      if (!tbody) return;
+
+      const rows = filterVal === "all"
+        ? allSuggestions
+        : allSuggestions.filter((r) => r.status === filterVal);
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="muted">No yarn brand suggestions in this view.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map((row) => {
+        const safeUrl = row.website && /^https?:\/\//i.test(row.website) ? row.website : null;
+        const websiteCell = safeUrl
+          ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.website)}</a>`
+          : `<span class="muted">—</span>`;
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(row.brand_name)}</strong></td>
+            <td>${websiteCell}</td>
+            <td>${escapeHtml(row.notes || "—")}</td>
+            <td class="muted">${escapeHtml(row.submitted_by || "—")}</td>
+            <td><span class="hidden-pill">${escapeHtml(row.status || "pending")}</span></td>
+            <td>
+              <div class="row-actions">
+                <button type="button" class="btn-sm" onclick="setSuggestionStatus(${row.id}, 'reviewed')">Mark Reviewed</button>
+                <button type="button" class="btn-sm btn-primary" onclick="setSuggestionStatus(${row.id}, 'added')">Mark Added</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    window.loadBrandSuggestions = async function () {
+      const msgEl = document.getElementById("adminSuggestionsMsg");
+      const tbody = document.getElementById("adminSuggestionsBody");
+      if (!isAdmin || !tbody) return;
+
+      try {
+        const res = await fetch("/api/admin/suggestions/yarn-brand");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        allSuggestions = Array.isArray(data) ? data : [];
+        if (msgEl) {
+          msgEl.className = "status-msg";
+          msgEl.textContent = "";
+        }
+        renderBrandSuggestions();
+      } catch (err) {
+        if (msgEl) {
+          msgEl.className = "status-msg error";
+          msgEl.textContent = `Could not load suggestions (${err.message}).`;
+        }
+      }
+    };
+
+    window.setSuggestionStatus = async function (id, status) {
+      const msgEl = document.getElementById("adminSuggestionsMsg");
+      const res = await fetch(`/api/admin/suggestions/yarn-brand/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (msgEl) {
+          msgEl.className = "status-msg error";
+          msgEl.textContent = data.detail || "Failed to update suggestion status.";
+        }
+        return;
+      }
+      allSuggestions = allSuggestions.map((r) => (r.id === id ? { ...r, status: data.status } : r));
+      renderBrandSuggestions();
+      if (msgEl) {
+        msgEl.className = "status-msg ok";
+        msgEl.textContent = `Marked "${data.brand_name}" as ${data.status}.`;
+      }
+    };
+
+    document.getElementById("suggestionStatusFilter")?.addEventListener("change", renderBrandSuggestions);
+    document.getElementById("refreshSuggestionsBtn")?.addEventListener("click", () => window.loadBrandSuggestions());
+
     // Member Tag Verification
     const memberDialog = document.getElementById("memberDialog");
-    const openMemberModal = () => {
-      document.getElementById("memberDialogMsg").textContent = "";
-      memberDialog.showModal();
-    };
     const startShopifyLogin = () => {
       window.location.href = `/auth/shopify/login?next=${encodeURIComponent(window.location.pathname || "/")}`;
     };
@@ -1389,6 +1578,67 @@
       document.getElementById("filterHex").value = e.target.value.toUpperCase();
     });
     document.getElementById("clearSelectionBtn").addEventListener("click", () => setCompareIds([]));
+
+    // Suggest a Yarn Brand modal wiring
+    (function () {
+      const openBtn = document.getElementById("open-suggest-brand-btn");
+      const closeBtn = document.getElementById("close-suggest-brand-btn");
+      const cancelBtn = document.getElementById("cancel-suggest-brand-btn");
+      const modal = document.getElementById("suggest-brand-modal");
+      const form = document.getElementById("suggest-brand-form");
+      const statusEl = document.getElementById("suggest-brand-status");
+      const submitBtn = document.getElementById("submit-suggest-brand-btn");
+
+      if (!openBtn || !modal || !form) return;
+
+      openBtn.addEventListener("click", () => {
+        statusEl.textContent = "";
+        form.reset();
+        modal.showModal();
+      });
+
+      [closeBtn, cancelBtn].forEach((btn) =>
+        btn?.addEventListener("click", () => modal.close())
+      );
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        submitBtn.disabled = true;
+        statusEl.style.color = "#374151";
+        statusEl.textContent = "Submitting...";
+
+        const payload = {
+          brand_name: document.getElementById("brand-name-input").value,
+          website: document.getElementById("brand-website-input").value || null,
+          notes: document.getElementById("brand-notes-input").value || null,
+        };
+
+        try {
+          const res = await fetch("/api/suggestions/yarn-brand", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data.detail || "Could not submit suggestion.");
+          }
+
+          statusEl.style.color = "#166534";
+          statusEl.textContent = data.message || "Suggestion submitted!";
+          if (isAdmin && typeof window.loadBrandSuggestions === "function") {
+            window.loadBrandSuggestions();
+          }
+          setTimeout(() => modal.close(), 1200);
+        } catch (err) {
+          statusEl.style.color = "#b91c1c";
+          statusEl.textContent = err.message;
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+    })();
 
     // Initial boot
     (async function init() {

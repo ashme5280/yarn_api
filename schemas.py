@@ -1,4 +1,7 @@
-from pydantic import BaseModel, ConfigDict, Field
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class FiberBreakdown(BaseModel):
@@ -102,3 +105,38 @@ class AdminColorwayOut(BaseModel):
     hex_color: str | None
     is_hidden: bool
     tags: list[str]
+
+
+class YarnBrandSuggestionCreate(BaseModel):
+    brand_name: str = Field(..., min_length=1, max_length=120)
+    website: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("brand_name", mode="before")
+    @classmethod
+    def strip_brand_name(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("website", "notes", mode="before")
+    @classmethod
+    def strip_optional_strings(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
+
+
+class YarnBrandSuggestionStatusUpdate(BaseModel):
+    status: Literal["pending", "reviewed", "added"]
+
+
+class YarnBrandSuggestionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    brand_name: str
+    website: str | None = None
+    notes: str | None = None
+    submitted_by: str | None = None
+    status: str
+    created_at: datetime
