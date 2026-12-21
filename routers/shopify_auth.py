@@ -418,7 +418,7 @@ def shopify_logout(request: Request):
 async def verify_knotty_club_membership(
     payload: VerifyMemberRequest,
     request: Request,
-    _is_admin: bool = Depends(require_admin),  # import from deps
+    _is_admin: bool = Depends(require_admin),
 ):
     cleaned_email = payload.email.strip().lower()
     data = await shopify_admin_graphql(
@@ -711,6 +711,36 @@ async def proxy_search_yarns(
     }
 
 
+@proxy_router.post("/api/suggestions/yarn-brand", status_code=status.HTTP_201_CREATED)
+async def proxy_suggest_yarn_brand(
+    payload: dict[str, Any],
+    proxy_ctx: dict = Depends(verify_shopify_app_proxy),
+    db: Session = Depends(get_db),
+):
+    from routers.suggestions import (
+        YarnBrandSuggestionCreate,
+        create_yarn_brand_suggestion_record,
+    )
+
+    customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Member or admin access required.",
+        )
+
+    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
+    if not is_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Knotty Club membership is required to suggest a yarn brand.",
+        )
+
+    req_model = YarnBrandSuggestionCreate.model_validate(payload)
+    submitted_by = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
+    return create_yarn_brand_suggestion_record(db, req_model, submitted_by)
+
+
 @proxy_router.post("/yarns/ai-palette")
 async def proxy_generate_ai_yarn_palette(
     payload: AIPaletteRequest,
@@ -741,7 +771,6 @@ async def proxy_generate_ai_yarn_palette(
 def proxy_get_palette_tags(
     _proxy_ctx: dict = Depends(verify_shopify_app_proxy),
 ):
-    # Reuse your curated tag list from palette_and_color_tags.py / routers/palettes.py
     from palette_and_color_tags import CURATED_PALETTE_TAGS
 
     return {"curated": list(CURATED_PALETTE_TAGS)}
@@ -1011,7 +1040,6 @@ async def proxy_list_palette_photos(
         else (None, False, [])
     )
 
-    from sqlalchemy import func
     from models.palettes import SharedPalette
     from routers.palettes import SharedPalettePhoto, _serialize_photo
 
@@ -1081,7 +1109,6 @@ async def proxy_upload_palette_photo(
             detail="The Knotty Club membership is required to upload project photos.",
         )
 
-    from datetime import datetime, timezone
     from uuid import uuid4
     from models.palettes import SharedPalette
     from routers.palettes import (

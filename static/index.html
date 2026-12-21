@@ -257,17 +257,70 @@
       gap: 10px;
     }
 
+    /* Touching swatch & photo strip above cards */
+    .touching-strip {
+      display: flex;
+      width: 100%;
+      height: 56px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+      gap: 0;
+    }
+    .touching-cell {
+      flex: 1 1 0;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 4px;
+      min-width: 0;
+    }
+    .touching-cell img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .touching-cell span {
+      position: relative;
+      z-index: 1;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #ffffff;
+      background: rgba(0, 0, 0, 0.56);
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
     .palette-slots {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
       gap: 12px;
-      margin-top: 14px;
+      margin-top: 12px;
     }
     .palette-slot {
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px;
       background: var(--surface-subtle);
+    }
+    .slot-photo {
+      width: 100%;
+      height: 96px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 0, 0, 0.14);
+      margin-bottom: 8px;
+      display: block;
+      background: #e5e7eb;
     }
     .swatch-box {
       width: 24px;
@@ -277,6 +330,15 @@
       display: inline-block;
       vertical-align: middle;
       flex-shrink: 0;
+    }
+    .swatch-thumb {
+      width: 30px;
+      height: 30px;
+      border-radius: 5px;
+      object-fit: cover;
+      border: 1px solid rgba(0, 0, 0, 0.2);
+      flex-shrink: 0;
+      display: block;
     }
     .swatch-row {
       display: flex;
@@ -594,6 +656,7 @@
         <h2 class="card-title">Colorway Results</h2>
         <span id="resultCountLabel" class="muted">0 yarns</span>
       </div>
+      <div id="resultsTouchingStrip" class="touching-strip" style="display: none;" aria-label="Colorway swatch strip preview"></div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -822,6 +885,35 @@
       });
     }
 
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getPhotoUrl(obj) {
+      const raw = obj?.photo_url || obj?.swatch_url || obj?.image_url || "";
+      return typeof raw === "string" && /^https?:\/\//i.test(raw) ? raw : "";
+    }
+
+    function renderTouchingStrip(elId, cells) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (!cells.length) {
+        el.style.display = "none";
+        el.innerHTML = "";
+        return;
+      }
+      el.style.display = "flex";
+      el.innerHTML = cells.map((c) => {
+        const hex = c.hex || "#cbd5e1";
+        const img = c.photo ? `<img src="${escapeHtml(c.photo)}" alt="${escapeHtml(c.label || "")}" loading="lazy" />` : "";
+        return `<div class="touching-cell" style="background:${escapeHtml(hex)};" title="${escapeHtml(c.label || hex)}">${img}<span>${escapeHtml(hex.toUpperCase())}</span></div>`;
+      }).join("");
+    }
+
     function applyTierUI() {
       const badge = document.getElementById("tierBadge");
       const memberStatus = document.getElementById("memberStatusText");
@@ -956,33 +1048,41 @@
       fillSelect("filterTag", data.color_tags, (t) => ({ value: t, label: t }));
     }
 
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
     function renderResults(rows) {
-      currentRows = rows;
+      const safeRows = Array.isArray(rows) ? rows : [];
+      currentRows = safeRows;
       const tbody = document.getElementById("resultsBody");
       const compareIds = getCompareIds();
-      document.getElementById("resultCountLabel").textContent = `${rows.length} yarn${rows.length === 1 ? "" : "s"}`;
+      document.getElementById("resultCountLabel").textContent = `${safeRows.length} yarn${safeRows.length === 1 ? "" : "s"}`;
 
-      if (!rows.length) {
+      if (!safeRows.length) {
+        renderTouchingStrip("resultsTouchingStrip", []);
         tbody.innerHTML = `<tr><td colspan="${isAdmin ? 8 : 7}" class="muted">No matching yarn colorways found.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = rows.map((cw) => {
+      renderTouchingStrip(
+        "resultsTouchingStrip",
+        safeRows.slice(0, 8).map((cw) => ({
+          hex: cw.hex_color || "#cbd5e1",
+          photo: getPhotoUrl(cw),
+          label: cw.brand_color_name || cw.hex_color || "",
+        }))
+      );
+
+      tbody.innerHTML = safeRows.map((cw) => {
         const hex = cw.hex_color || "";
+        const photo = getPhotoUrl(cw);
         const checked = compareIds.includes(cw.id) ? "checked" : "";
         const hiddenBadge = cw.is_hidden ? `<span class="hidden-pill">Hidden</span>` : "";
         const rowClass = cw.is_hidden ? "is-hidden-row" : "";
         const line = cw.yarn_line || {};
         const weightLabel = line.weight_number ? `${line.weight_number} (${line.weight_name || ""})` : (line.weight_name || "—");
         const deLabel = cw.delta_e !== null && cw.delta_e !== undefined ? Number(cw.delta_e).toFixed(2) : "—";
+
+        const swatchVisual = photo
+          ? `<img class="swatch-thumb" src="${escapeHtml(photo)}" alt="${escapeHtml(cw.brand_color_name || "Swatch")}" loading="lazy" />`
+          : `<span class="swatch-box" style="background:${escapeHtml(hex || "#e5e7eb")};"></span>`;
 
         const adminCell = isAdmin ? `
           <td>
@@ -1003,7 +1103,7 @@
             </td>
             <td>
               <div class="swatch-row">
-                <span class="swatch-box" style="background:${escapeHtml(hex || "#e5e7eb")};"></span>
+                ${swatchVisual}
                 <span class="muted">${escapeHtml(hex || "N/A")}</span>
               </div>
             </td>
@@ -1058,10 +1158,13 @@
           throw new Error(`HTTP ${res.status}`);
         }
         const data = await res.json();
-        document.getElementById("searchSummary").textContent = `Showing ${data.results.length} of ${data.total}`;
-        renderResults(data.results || []);
+        const results = Array.isArray(data.results) ? data.results : [];
+        const total = Number(data.total ?? results.length);
+        document.getElementById("searchSummary").textContent = `Showing ${results.length} of ${total}`;
+        renderResults(results);
       } catch (err) {
         document.getElementById("searchSummary").textContent = "Search failed";
+        renderTouchingStrip("resultsTouchingStrip", []);
         tbody.innerHTML = `<tr><td colspan="${isAdmin ? 8 : 7}" class="muted">Could not load colorways (${escapeHtml(err.message)}). Make sure you are viewing the app from your FastAPI server URL.</td></tr>`;
       }
     }
@@ -1250,7 +1353,7 @@
 
     function renderAiPaletteWithShare(themeText, data) {
       const outEl = document.getElementById("aiPaletteOutput");
-      const slots = data.slots || [];
+      const slots = Array.isArray(data.slots) ? data.slots : [];
       latestAiItems = slots
         .map((s, idx) => {
           const cwId = s.matched_yarn?.id || s.colorway_id || null;
@@ -1266,14 +1369,36 @@
       const canPublishGallery = Boolean(isMember || isAdmin);
       const suggestedTitle = themeText ? `${themeText.trim()} Palette` : "AI Yarn Palette";
 
+      const stripCells = slots.map((s) => {
+        const y = s.matched_yarn || {};
+        return {
+          hex: y.hex_color || s.target_hex || "#cbd5e1",
+          photo: getPhotoUrl(y) || getPhotoUrl(s),
+          label: y.brand_color_name || s.suggested_name || "Colorway",
+        };
+      });
+
+      const stripHtml = stripCells.length
+        ? `<div class="touching-strip">${stripCells.map((c) => {
+            const img = c.photo ? `<img src="${escapeHtml(c.photo)}" alt="${escapeHtml(c.label)}" loading="lazy" />` : "";
+            return `<div class="touching-cell" style="background:${escapeHtml(c.hex)};" title="${escapeHtml(c.label)}">${img}<span>${escapeHtml(String(c.hex).toUpperCase())}</span></div>`;
+          }).join("")}</div>`
+        : "";
+
       const slotsHtml = `<div class="palette-slots">${slots.map((s) => {
         const y = s.matched_yarn || {};
         const line = y.yarn_line || {};
+        const hex = y.hex_color || s.target_hex || "#ccc";
+        const photo = getPhotoUrl(y) || getPhotoUrl(s);
+        const photoHtml = photo
+          ? `<img class="slot-photo" src="${escapeHtml(photo)}" alt="${escapeHtml(y.brand_color_name || s.suggested_name || "Colorway")}" loading="lazy" />`
+          : "";
         return `
           <div class="palette-slot">
+            ${photoHtml}
             <div style="font-size: 0.78rem; font-weight: 700; color: var(--muted);">${escapeHtml(s.role || "Color")}</div>
             <div class="swatch-row" style="margin: 6px 0;">
-              <span class="swatch-box" style="background:${escapeHtml(y.hex_color || s.target_hex || "#ccc")};"></span>
+              <span class="swatch-box" style="background:${escapeHtml(hex)};"></span>
               <div>
                 <div><strong>${escapeHtml(y.brand_color_name || s.suggested_name || "")}</strong></div>
                 <div class="muted">${escapeHtml(line.brand || "")} ${escapeHtml(line.product_name || "")} · ΔE ${escapeHtml(s.delta_e ?? "")}</div>
@@ -1325,7 +1450,7 @@
         </div>
       ` : "";
 
-      outEl.innerHTML = slotsHtml + shareBoxHtml;
+      outEl.innerHTML = stripHtml + slotsHtml + shareBoxHtml;
       bindAiShareEvents();
     }
 
