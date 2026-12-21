@@ -456,6 +456,7 @@
         <div class="field">
           <label for="filterBrand">Brand</label>
           <select id="filterBrand" name="brand"><option value="">All Brands</option></select>
+          <a id="brandWebsiteLink" class="muted" href="#" target="_blank" rel="noopener noreferrer" hidden style="font-size: 0.78rem; margin-top: 2px;"></a>
         </div>
         <div class="field">
           <label for="filterWeight">Weight</label>
@@ -478,7 +479,10 @@
           <input type="text" id="filterColorName" name="brand_color_name" placeholder="e.g. Periwinkle" />
         </div>
         <div class="field">
-          <label for="filterHex">Target Hex (ΔE)</label>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <label for="filterHex">Target Hex (ΔE)</label>
+            <button type="button" class="btn-sm" id="openHexHelpBtn" style="padding: 1px 6px; font-size: 0.74rem;">What's this?</button>
+          </div>
           <div style="display: flex; gap: 6px; align-items: center;">
             <input type="color" id="hexPicker" value="#5b7c99" style="width: 38px; padding: 2px; height: 34px;" />
             <input type="text" id="filterHex" name="hex" placeholder="#5B7C99" maxlength="7" style="flex: 1;" />
@@ -673,6 +677,22 @@
         </button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Target Hex / ΔE explanation modal -->
+  <dialog id="hexHelpDialog">
+    <h3 style="margin-top: 0;">Target Hex &amp; ΔE Filter Guide</h3>
+    <p class="muted" style="margin-top: 0;">
+      <strong>Target Hex</strong> sets your reference color. Results are ranked by <strong>ΔE</strong> (perceptual distance), where smaller values look closer to your target.
+    </p>
+    <ul style="padding-left: 18px; margin: 10px 0; font-size: 0.9rem;">
+      <li><strong>Combining filters:</strong> Brand, Weight, Fiber, Color Family, Tag, and Color Name narrow the candidate pool first; Hex then sorts matches by ΔE.</li>
+      <li><strong>Reading ΔE:</strong> Near <code>0</code> is an exact match; low single digits are close cousins; higher values are noticeably different shades.</li>
+      <li><strong>Missing hexes:</strong> Colorways without Lab/hex data may show <code>—</code> for ΔE.</li>
+    </ul>
+    <div class="modal-actions">
+      <button type="button" class="btn-primary" id="closeHexHelpBtn">Got it</button>
+    </div>
   </dialog>
 
   <!-- Member Tag Verification Dialog -->
@@ -1572,6 +1592,7 @@
     document.getElementById("resetFiltersBtn").addEventListener("click", () => {
       document.getElementById("searchForm").reset();
       document.getElementById("filterHex").value = "";
+      requestAnimationFrame(syncBrandWebsiteLink);
       runSearch();
     });
     document.getElementById("hexPicker").addEventListener("input", (e) => {
@@ -1640,11 +1661,46 @@
       });
     })();
 
+    const BRAND_WEBSITES = {
+      "Bernat": "https://www.yarnspirations.com/collections/bernat",
+      "Caron": "https://www.yarnspirations.com/collections/caron",
+      "Cascade Yarns": "https://www.cascadeyarns.com/",
+      "I Love This Yarn": "https://www.hobbylobby.com/",
+      "Lion Brand Yarn": "https://www.lionbrand.com/",
+      "Loops and Threads": "https://www.michaels.com/shop/yarn-needlework/yarn/loops-threads",
+      "Patons": "https://www.yarnspirations.com/collections/patons",
+      "Premier Yarns": "https://www.premieryarns.com/",
+      "Red Heart": "https://www.yarnspirations.com/collections/red-heart",
+    };
+
+    function syncBrandWebsiteLink() {
+      const select = document.getElementById("filterBrand");
+      const link = document.getElementById("brandWebsiteLink");
+      if (!select || !link) return;
+
+      const url = BRAND_WEBSITES[select.value];
+      if (url && /^https?:\/\//i.test(url)) {
+        link.href = url;
+        link.textContent = `Visit ${select.value} website →`;
+        link.hidden = false;
+      } else {
+        link.hidden = true;
+        link.removeAttribute("href");
+      }
+    }
+
+    document.getElementById("filterBrand")?.addEventListener("change", syncBrandWebsiteLink);
+
+    const hexHelpDialog = document.getElementById("hexHelpDialog");
+    document.getElementById("openHexHelpBtn")?.addEventListener("click", () => hexHelpDialog?.showModal());
+    document.getElementById("closeHexHelpBtn")?.addEventListener("click", () => hexHelpDialog?.close());
+
     // Initial boot
     (async function init() {
       updateCompareUI();
       await refreshSessionState();
       await loadLookups();
+      syncBrandWebsiteLink();
       await runSearch();
     })();
   </script>

@@ -1,7 +1,15 @@
+import base64
+import csv
 from datetime import datetime, timezone
+import hashlib
+import hmac
+import io
+import json
+import os
 from pathlib import Path
 import secrets
-from typing import Literal
+import time
+from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import (
@@ -9,13 +17,14 @@ from fastapi import (
     Depends,
     File,
     Form,
+    Header,
     HTTPException,
     Query,
     Request,
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, ForeignKey, Integer, String, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -49,6 +58,32 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "palette_photos"
 
 CURATED_PALETTE_TAGS = list(dict.fromkeys([*PALETTE_VIBE_TAGS, *SINGULAR_COLOR_TAGS]))
+
+HANDOFF_SECRET = os.environ.get("PALETTE_HANDOFF_SECRET", "")
+SERVICE_API_KEY = os.environ.get("YARNAPI_SERVICE_KEY", "")
+PATTERN_GEN_BASE_URL = os.environ.get("PATTERN_GEN_URL", "https://patterns.ashme5280.com").rstrip("/")
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def sign_handoff_token(payload: dict[str, Any], secret: str, ttl_seconds: int = 300) -> str:
+    now = int(time.time())
+    claims = {**payload, "iat": now, "exp": now + ttl_seconds}
+    body = _b64url_encode(
+        json.dumps(claims, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    )
+    sig = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).digest()
+    return f"{body}.{_b64url_encode(sig)}"
+
+
+def _is_service_request(x_service_key: str | None) -> bool:
+    return bool(
+        SERVICE_API_KEY
+        and x_service_key
+        and hmac.compare_digest(x_service_key, SERVICE_API_KEY)
+    )
 
 
 class SharedPalettePhoto(Base):
@@ -218,6 +253,33 @@ class AddPaletteTagsRequest(BaseModel):
     tags: list[str] = Field(..., min_length=1, max_length=10)
 
 
+class ExportSlot(BaseModel):
+    position: int
+    role_label: str | None = None
+    colorway_id: int
+    sku: str | None = None
+    brand: str
+    product_name: str
+    brand_color_name: str
+    hex_color: str | None = None
+    weight_number: int | None = None
+    weight_name: str | None = None
+    is_hidden: bool = False
+
+
+class PaletteExport(BaseModel):
+    palette_id: int
+    title: str
+    description: str | None = None
+    tags: list[str] = []
+    slots: list[ExportSlot]
+
+
+class HandoffUrlResponse(BaseModel):
+    import_url: str
+    expires_in: int
+
+
 def _serialize_palettes(
     db: Session,
     palettes: list[SharedPalette],
@@ -338,6 +400,39 @@ def _serialize_palettes(
             payload["pending_photos"] = pending_by_palette[p.id]
         result.append(payload)
     return result
+
+
+def _load_palette_export_rows(db: Session, palette_id: int) -> tuple[SharedPalette, list[ExportSlot]]:
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    rows = db.execute(
+        select(SharedPaletteItem, YarnColorway, YarnLine, Brand.name)
+        .join(YarnColorway, SharedPaletteItem.colorway_id == YarnColorway.id)
+        .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
+        .join(Brand, YarnLine.brand_id == Brand.id)
+        .where(SharedPaletteItem.palette_id == palette_id)
+        .order_by(SharedPaletteItem.position.asc(), SharedPaletteItem.id.asc())
+    ).all()
+
+    slots = [
+        ExportSlot(
+            position=item.position,
+            role_label=item.role_label,
+            colorway_id=cw.id,
+            sku=cw.sku,
+            brand=brand_name,
+            product_name=line.product_name,
+            brand_color_name=cw.brand_color_name,
+            hex_color=cw.hex_color,
+            weight_number=getattr(line, "weight_number", None),
+            weight_name=getattr(line, "weight_name", None),
+            is_hidden=bool(getattr(cw, "is_hidden", False)),
+        )
+        for item, cw, line, brand_name in rows
+    ]
+    return palette, slots
 
 
 @router.get("/palettes", response_class=HTMLResponse)
@@ -596,6 +691,105 @@ def list_gallery_palettes(
     return {"count": len(serialized), "palettes": serialized}
 
 
+@router.get("/api/palettes/{palette_id}/export")
+def export_palette(
+    palette_id: int,
+    format: Literal["json", "css", "csv"] = Query(default="json"),
+    x_service_key: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+    tier: str = Depends(get_user_tier),
+):
+    """Exports a palette as JSON, CSS variables, or CSV; supports service-key handoff reads."""
+    is_service = _is_service_request(x_service_key)
+    if not is_service and tier not in {"member", "admin"}:
+        raise HTTPException(status_code=403, detail="Member or Admin access required")
+
+    palette, slots = _load_palette_export_rows(db, palette_id)
+    if not is_service and tier != "admin" and not palette.is_public_gallery:
+        raise HTTPException(status_code=403, detail="Palette is not public")
+
+    tag_names = db.scalars(
+        select(PaletteTag.name)
+        .join(SharedPaletteTag, SharedPaletteTag.tag_id == PaletteTag.id)
+        .where(SharedPaletteTag.palette_id == palette_id)
+        .order_by(PaletteTag.name.asc())
+    ).all()
+
+    if format == "json":
+        return PaletteExport(
+            palette_id=palette.id,
+            title=palette.title,
+            description=palette.description,
+            tags=list(tag_names),
+            slots=slots,
+        )
+
+    if format == "css":
+        lines = [f":root {{ /* {palette.title} */"]
+        for s in slots:
+            slug = (s.role_label or f"slot-{s.position}").lower().replace(" ", "-")
+            lines.append(f"  --yarn-{slug}: {s.hex_color or '#cccccc'};")
+        lines.append("}")
+        return PlainTextResponse("\n".join(lines), media_type="text/css")
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        ["position", "role", "hex", "brand", "yarn_line", "color_name", "sku", "weight", "hidden"]
+    )
+    for s in slots:
+        writer.writerow([
+            s.position,
+            s.role_label or "",
+            s.hex_color or "",
+            s.brand,
+            s.product_name,
+            s.brand_color_name,
+            s.sku or "",
+            s.weight_number or "",
+            s.is_hidden,
+        ])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="palette-{palette_id}.csv"'},
+    )
+
+
+@router.post("/api/palettes/{palette_id}/handoff-url", response_model=HandoffUrlResponse)
+def create_handoff_url(
+    palette_id: int,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Mints a short-lived HMAC-signed handoff URL to import a palette into Pattern_Generator."""
+    if not HANDOFF_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Palette handoff is not configured.",
+        )
+
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    ttl = 300
+    token = sign_handoff_token(
+        payload={
+            "source": "yarnapi",
+            "palette_id": palette.id,
+            "nonce": secrets.token_urlsafe(12),
+            "tier": tier,
+        },
+        secret=HANDOFF_SECRET,
+        ttl_seconds=ttl,
+    )
+    return HandoffUrlResponse(
+        import_url=f"{PATTERN_GEN_BASE_URL}/palettes/import?token={token}",
+        expires_in=ttl,
+    )
+
+
 @router.post("/api/palettes/{palette_id}/react")
 def toggle_palette_reaction(
     palette_id: int,
@@ -723,7 +917,10 @@ def list_palette_photos(
                 p,
                 can_delete=bool(
                     is_admin
-                    or (viewer_email and (p.submitted_by_email or "").strip().lower() == viewer_email)
+                    or (
+                        viewer_email
+                        and (p.submitted_by_email or "").strip().lower() == viewer_email
+                    )
                 ),
             )
             for p in photos
