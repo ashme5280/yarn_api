@@ -12,6 +12,7 @@ import time
 from typing import Any, Literal
 from uuid import uuid4
 
+import boto3
 from fastapi import (
     APIRouter,
     Depends,
@@ -57,11 +58,65 @@ MAX_PHOTO_BYTES = 5 * 1024 * 1024  # 5 MB
 BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "palette_photos"
 
+R2_BUCKET = os.environ.get("R2_BUCKET", "")
+R2_ENDPOINT_URL = os.environ.get("R2_ENDPOINT_URL", "")
+R2_PUBLIC_BASE_URL = os.environ.get("R2_PUBLIC_BASE_URL", "").rstrip("/")
+AWS_REGION = os.environ.get("R2_REGION", "auto")
+
 CURATED_PALETTE_TAGS = list(dict.fromkeys([*PALETTE_VIBE_TAGS, *SINGULAR_COLOR_TAGS]))
 
 HANDOFF_SECRET = os.environ.get("PALETTE_HANDOFF_SECRET", "")
 SERVICE_API_KEY = os.environ.get("YARNAPI_SERVICE_KEY", "")
 PATTERN_GEN_BASE_URL = os.environ.get("PATTERN_GEN_URL", "https://patterns.ashme5280.com").rstrip("/")
+
+
+def _r2_enabled() -> bool:
+    return bool(
+        R2_BUCKET
+        and R2_PUBLIC_BASE_URL
+        and os.environ.get("R2_ACCESS_KEY_ID")
+        and os.environ.get("R2_SECRET_ACCESS_KEY")
+    )
+
+
+def _s3_client():
+    return boto3.client(
+        "s3",
+        endpoint_url=R2_ENDPOINT_URL or None,
+        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+        region_name=AWS_REGION,
+    )
+
+
+def _public_url_for_key(key: str) -> str:
+    return f"{R2_PUBLIC_BASE_URL}/{key.lstrip('/')}"
+
+
+def _key_from_url(image_url: str | None) -> str | None:
+    if not image_url or not R2_PUBLIC_BASE_URL:
+        return None
+    prefix = f"{R2_PUBLIC_BASE_URL}/"
+    if image_url.startswith(prefix):
+        return image_url[len(prefix) :]
+    return None
+
+
+def _promote_r2_photo_if_pending(image_url: str | None) -> str | None:
+    if not _r2_enabled():
+        return image_url
+    old_key = _key_from_url(image_url)
+    if not old_key or not old_key.startswith("pending/"):
+        return image_url
+    new_key = "approved/" + old_key.removeprefix("pending/")
+    client = _s3_client()
+    client.copy_object(
+        Bucket=R2_BUCKET,
+        CopySource={"Bucket": R2_BUCKET, "Key": old_key},
+        Key=new_key,
+    )
+    client.delete_object(Bucket=R2_BUCKET, Key=old_key)
+    return _public_url_for_key(new_key)
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -206,8 +261,12 @@ def _compute_can_delete(
 
 
 def _delete_uploaded_photo_file(image_url: str | None) -> None:
-    """Safely removes a stored photo file if it lives inside UPLOAD_DIR."""
+    """Safely removes a stored photo file from R2/S3 or UPLOAD_DIR."""
     if not image_url:
+        return
+    r2_key = _key_from_url(image_url)
+    if r2_key and _r2_enabled():
+        _s3_client().delete_object(Bucket=R2_BUCKET, Key=r2_key)
         return
     filename = Path(image_url).name
     if not filename:
@@ -943,7 +1002,8 @@ async def upload_palette_photo(
     if not palette:
         raise HTTPException(status_code=404, detail="Palette not found")
 
-    ext = ALLOWED_PHOTO_CONTENT_TYPES.get((file.content_type or "").lower())
+    content_type = (file.content_type or "").lower()
+    ext = ALLOWED_PHOTO_CONTENT_TYPES.get(content_type)
     if not ext:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -962,19 +1022,31 @@ async def upload_palette_photo(
             detail="Image exceeds the 5 MB size limit.",
         )
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid4().hex}{ext}"
-    destination = UPLOAD_DIR / filename
-    destination.write_bytes(content)
-
     actor = _actor_identifier(request, tier)
     is_admin = tier == "admin"
     now = datetime.now(timezone.utc)
     clean_caption = (caption or "").strip()[:280] or None
 
+    if _r2_enabled():
+        prefix = "approved" if is_admin else "pending"
+        object_key = f"{prefix}/palette_photos/{uuid4().hex}{ext}"
+        _s3_client().put_object(
+            Bucket=R2_BUCKET,
+            Key=object_key,
+            Body=content,
+            ContentType=content_type,
+        )
+        image_url = _public_url_for_key(object_key)
+    else:
+        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        filename = f"{uuid4().hex}{ext}"
+        destination = UPLOAD_DIR / filename
+        destination.write_bytes(content)
+        image_url = f"/static/uploads/palette_photos/{filename}"
+
     photo = SharedPalettePhoto(
         palette_id=palette_id,
-        image_url=f"/static/uploads/palette_photos/{filename}",
+        image_url=image_url,
         caption=clean_caption,
         status="approved" if is_admin else "pending",
         submitted_by_email=actor,
@@ -1006,6 +1078,7 @@ def approve_palette_photo(
         raise HTTPException(status_code=404, detail="Project photo not found")
 
     actor = _actor_identifier(request, tier)
+    photo.image_url = _promote_r2_photo_if_pending(photo.image_url) or photo.image_url
     photo.status = "approved"
     photo.reviewed_by_email = actor
     photo.reviewed_at = datetime.now(timezone.utc)

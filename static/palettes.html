@@ -101,6 +101,7 @@
       text-decoration: none;
     }
     .btn:hover { background: var(--surface-subtle); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary {
       background: var(--accent);
       border-color: var(--accent);
@@ -173,6 +174,63 @@
       background: var(--accent);
       border-color: var(--accent);
       color: #ffffff;
+    }
+
+    /* Top-level Admin Moderation Queue */
+    .mod-queue {
+      background: #faf7f2;
+      border-color: #dfd8cd;
+    }
+    .mod-queue[hidden] {
+      display: none;
+    }
+    .mod-queue-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .mod-queue-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mod-queue-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .mod-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mod-thumb {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .mod-caption {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text);
+    }
+    .mod-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 4px;
     }
 
     .gallery-grid {
@@ -617,6 +675,14 @@
       <div id="curatedFilterChips" class="filter-chips"></div>
     </section>
 
+    <section id="modQueueSection" class="filters-card mod-queue" hidden aria-label="Pending photo moderation queue">
+      <div class="mod-queue-header">
+        <h2 class="mod-queue-title">Pending Photo Queue <span id="modQueueCount" class="tag-pill">0</span></h2>
+        <button type="button" class="btn btn-sm" id="modQueueRefreshBtn">Refresh</button>
+      </div>
+      <div id="modQueueList" class="mod-queue-grid"></div>
+    </section>
+
     <section id="galleryGrid" class="gallery-grid" aria-live="polite">
       <p style="color: var(--muted);">Loading community palettes...</p>
     </section>
@@ -665,6 +731,7 @@
 
   <script>
     const COMPARE_STORAGE_KEY = "yarnapi_compare_ids";
+    const PROXY_BASE = "";
     const tierState = { tier: "member", isMember: true, isAdmin: false };
     const activeFilterTags = new Set();
 
@@ -766,16 +833,112 @@
       }
     });
 
+    async function moderatePhoto(photoId, action, proxyBase = PROXY_BASE) {
+      const base = (proxyBase || "").replace(/\/+$/, "");
+      const endpoint =
+        action === "delete"
+          ? `${base}/api/palette-photos/${encodeURIComponent(photoId)}`
+          : `${base}/api/palette-photos/${encodeURIComponent(photoId)}/${action}`;
+      const method = action === "delete" ? "DELETE" : "POST";
+
+      const res = await fetch(endpoint, {
+        method,
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Moderation ${action} failed (${res.status})`);
+      }
+    }
+
     async function deletePhotoById(photoId, onMutate) {
       if (!photoId) return;
       const confirmed = window.confirm("Delete this project photo and its uploaded file permanently?");
       if (!confirmed) return;
 
-      const res = await fetch(`/api/palette-photos/${encodeURIComponent(photoId)}`, {
-        method: "DELETE",
-      });
-      if (res.ok && typeof onMutate === "function") {
-        await onMutate();
+      try {
+        await moderatePhoto(photoId, "delete", PROXY_BASE);
+        if (typeof onMutate === "function") {
+          await onMutate();
+        }
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : "Failed to delete photo.");
+      }
+    }
+
+    function renderModerationQueue(palettes, proxyBase = PROXY_BASE, onDone = loadGallery) {
+      const queueEl = document.getElementById("modQueueSection");
+      const listEl = document.getElementById("modQueueList");
+      const countEl = document.getElementById("modQueueCount");
+      if (!queueEl || !listEl) return;
+
+      const pendingEntries = [];
+      for (const p of palettes || []) {
+        for (const photo of p.pending_photos || []) {
+          pendingEntries.push({ palette: p, photo });
+        }
+      }
+
+      if (countEl) countEl.textContent = String(pendingEntries.length);
+      queueEl.hidden = pendingEntries.length === 0;
+      listEl.innerHTML = "";
+
+      for (const { palette, photo } of pendingEntries) {
+        const card = document.createElement("article");
+        card.className = "mod-card";
+
+        const img = document.createElement("img");
+        img.className = "mod-thumb";
+        img.src = photo.url;
+        img.alt = photo.caption || `Pending project photo for ${palette.title}`;
+        img.loading = "lazy";
+        card.appendChild(img);
+
+        const title = document.createElement("strong");
+        title.textContent = palette.title || `Palette #${palette.id}`;
+        card.appendChild(title);
+
+        const meta = document.createElement("div");
+        meta.className = "palette-meta";
+        meta.textContent = `By ${photo.submitted_by_display_name || "Member"}`;
+        card.appendChild(meta);
+
+        const caption = document.createElement("p");
+        caption.className = "mod-caption";
+        caption.textContent = photo.caption || "(No alt text / note provided)";
+        card.appendChild(caption);
+
+        const actions = document.createElement("div");
+        actions.className = "mod-actions";
+
+        const makeBtn = (label, extraClass, action, onClick) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `btn btn-sm ${extraClass}`.trim();
+          btn.textContent = label;
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              await onClick();
+              await onDone();
+            } catch (err) {
+              window.alert(err instanceof Error ? err.message : `Could not ${action} photo.`);
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          return btn;
+        };
+
+        actions.appendChild(makeBtn("Approve", "btn-primary", "approve", () => moderatePhoto(photo.id, "approve", proxyBase)));
+        actions.appendChild(makeBtn("Reject", "", "reject", () => moderatePhoto(photo.id, "reject", proxyBase)));
+        if (photo.can_delete) {
+          actions.appendChild(makeBtn("Delete", "btn-danger", "delete", () => moderatePhoto(photo.id, "delete", proxyBase)));
+        }
+
+        card.appendChild(actions);
+        listEl.appendChild(card);
       }
     }
 
@@ -791,7 +954,7 @@
         <div class="photo-series-strip"></div>
         <form class="photo-submit-form" style="display: none;">
           <input type="file" accept="image/jpeg,image/png,image/webp" class="photo-file-input" required />
-          <input type="text" placeholder="Project note (optional)..." class="photo-caption-input" />
+          <input type="text" placeholder="Project note / alt text..." class="photo-caption-input" />
           <button type="submit" class="btn btn-sm btn-primary">+ Photo</button>
           <span class="photo-submit-status"></span>
         </form>
@@ -878,9 +1041,11 @@
           body.append("file", fileInput.files[0]);
           if (captionInput.value.trim()) body.append("caption", captionInput.value.trim());
 
+          statusEl.style.color = "var(--muted)";
           statusEl.textContent = "Uploading...";
-          const res = await fetch(`/api/palettes/${encodeURIComponent(paletteId)}/photos`, {
+          const res = await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(paletteId)}/photos`, {
             method: "POST",
+            credentials: "include",
             body,
           });
           const data = await res.json().catch(() => ({}));
@@ -949,7 +1114,7 @@
         pendingEl.querySelectorAll(".approve-photo-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const photoId = btn.closest(".pending-photo-row").dataset.photoId;
-            await fetch(`/api/palette-photos/${encodeURIComponent(photoId)}/approve`, { method: "POST" });
+            await moderatePhoto(photoId, "approve", PROXY_BASE);
             if (typeof onMutate === "function") await onMutate();
           });
         });
@@ -957,7 +1122,7 @@
         pendingEl.querySelectorAll(".reject-photo-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const photoId = btn.closest(".pending-photo-row").dataset.photoId;
-            await fetch(`/api/palette-photos/${encodeURIComponent(photoId)}/reject`, { method: "POST" });
+            await moderatePhoto(photoId, "reject", PROXY_BASE);
             if (typeof onMutate === "function") await onMutate();
           });
         });
@@ -987,7 +1152,9 @@
 
       const query = isAdmin ? "?include_pending=true" : "";
       try {
-        const res = await fetch(`/api/palettes/${encodeURIComponent(paletteId)}/photos${query}`);
+        const res = await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(paletteId)}/photos${query}`, {
+          credentials: "include",
+        });
         if (!res.ok) return;
 
         const data = await res.json();
@@ -1001,11 +1168,7 @@
           isAdmin,
           paletteTitle: resolvedTitle,
           myPhotos,
-          onMutate: () => refreshPalettePhotos(paletteId, {
-            isMember,
-            isAdmin,
-            paletteTitle: resolvedTitle,
-          }),
+          onMutate: () => loadGallery(),
         });
       } catch {
         // Ignore transient fetch errors
@@ -1082,8 +1245,9 @@
         const raw = (tagInput.value || "").trim();
         if (!raw) return;
         const tags = raw.split(",").map((s) => s.trim()).filter(Boolean);
-        const res = await fetch(`/api/palettes/${encodeURIComponent(palette.id)}/tags`, {
+        const res = await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(palette.id)}/tags`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ tags }),
         });
@@ -1094,8 +1258,9 @@
       });
 
       card.querySelector(".heart-btn").addEventListener("click", async () => {
-        await fetch(`/api/palettes/${encodeURIComponent(palette.id)}/react`, {
+        await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(palette.id)}/react`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reaction_type: "heart" }),
         });
@@ -1103,8 +1268,9 @@
       });
 
       card.querySelector(".pin-btn").addEventListener("click", async () => {
-        await fetch(`/api/palettes/${encodeURIComponent(palette.id)}/react`, {
+        await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(palette.id)}/react`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reaction_type: "crochet_hook" }),
         });
@@ -1135,7 +1301,7 @@
             ...tierState,
             paletteTitle,
             myPhotos: palette.my_photos || [],
-            onMutate: () => refreshPalettePhotos(palette.id, { ...tierState, paletteTitle }),
+            onMutate: () => loadGallery(),
           }
         );
       }
@@ -1145,7 +1311,7 @@
     async function syncTier() {
       const badge = document.getElementById("roleBadge");
       try {
-        const res = await fetch("/api/auth/tier");
+        const res = await fetch(`${PROXY_BASE}/api/auth/tier`, { credentials: "include" });
         if (res.ok) {
           const info = await res.json();
           tierState.tier = info.tier || "member";
@@ -1169,7 +1335,7 @@
     async function loadFilterTags() {
       const chipsEl = document.getElementById("curatedFilterChips");
       try {
-        const res = await fetch("/api/palettes/tags");
+        const res = await fetch(`${PROXY_BASE}/api/palettes/tags`, { credentials: "include" });
         if (!res.ok) return;
         const data = await res.json();
         const tags = Array.isArray(data.curated) ? data.curated.slice(0, 24) : [];
@@ -1207,7 +1373,9 @@
         params.append("tag", t);
       }
 
-      const res = await fetch(`/api/palettes/gallery?${params.toString()}`);
+      const res = await fetch(`${PROXY_BASE}/api/palettes/gallery?${params.toString()}`, {
+        credentials: "include",
+      });
       if (!res.ok) {
         grid.innerHTML = `<p style="color: var(--danger-text);">Could not load gallery palettes.</p>`;
         return;
@@ -1215,6 +1383,14 @@
 
       const data = await res.json();
       const palettes = Array.isArray(data) ? data : (data.palettes || []);
+
+      if (tierState.isAdmin) {
+        renderModerationQueue(palettes, PROXY_BASE, loadGallery);
+      } else {
+        const queueEl = document.getElementById("modQueueSection");
+        if (queueEl) queueEl.hidden = true;
+      }
+
       grid.innerHTML = "";
 
       if (!palettes.length) {
@@ -1227,6 +1403,7 @@
       }
     }
 
+    document.getElementById("modQueueRefreshBtn")?.addEventListener("click", () => loadGallery());
     document.getElementById("gallerySearchInput").addEventListener("input", () => loadGallery());
     document.getElementById("gallerySortSelect").addEventListener("change", () => loadGallery());
     document.getElementById("pinnedOnlyCheckbox").addEventListener("change", () => loadGallery());
