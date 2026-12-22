@@ -43,7 +43,6 @@ from import_yarns import (
 from models.palettes import (
     PaletteTag,
     SharedPalette,
-    SharedPalettePhoto,
     SharedPaletteReaction,
     SharedPaletteTag,
 )
@@ -53,6 +52,7 @@ from routers.palettes import (
     AddPaletteTagsRequest,
     CreateSharedPaletteRequest,
     ToggleReactionRequest,
+    SharedPalettePhoto,
     _compute_can_delete,
     _delete_uploaded_photo_file,
     _get_or_create_tags,
