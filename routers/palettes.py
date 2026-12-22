@@ -232,6 +232,22 @@ class PaletteModerationLog(Base):
     )
 
 
+class ModerationLogEntry(BaseModel):
+    id: int
+    palette_id: int
+    actor_email: str
+    changes: dict[str, dict[str, Any]]
+    reason: str | None = None
+    created_at: str | None = None
+
+
+class PaletteAuditLogResponse(BaseModel):
+    palette_id: int
+    share_slug: str
+    count: int
+    entries: list[ModerationLogEntry]
+
+
 def seed_curated_palette_tags(db: Session) -> None:
     existing = {
         name.lower()
@@ -969,8 +985,12 @@ def export_palette(
         raise HTTPException(status_code=403, detail="Member or Admin access required")
 
     palette, slots = _load_palette_export_rows(db, palette_id)
-    if not is_service and tier != "admin" and not palette.is_public_gallery:
-        raise HTTPException(status_code=403, detail="Palette is not public")
+    is_hidden = bool(getattr(palette, "is_hidden", False))
+    if not is_service and tier != "admin":
+        if is_hidden:
+            raise HTTPException(status_code=404, detail="Palette not found")
+        if not palette.is_public_gallery:
+            raise HTTPException(status_code=403, detail="Palette is not public")
 
     tag_names = db.scalars(
         select(PaletteTag.name)
@@ -1035,6 +1055,9 @@ def create_handoff_url(
 
     palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
     if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    if tier != "admin" and bool(getattr(palette, "is_hidden", False)):
         raise HTTPException(status_code=404, detail="Palette not found")
 
     ttl = 300
