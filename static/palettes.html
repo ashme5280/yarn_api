@@ -395,6 +395,27 @@
     </div>
   </dialog>
 
+  <!-- Upload Project Photo Dialog (Members & Admins) -->
+  <dialog id="uploadPhotoDialog">
+    <h3 id="uploadPhotoTitle" style="margin-top: 0;">Upload Project Photo</h3>
+    <form id="uploadPhotoForm">
+      <input type="hidden" id="uploadPhotoPaletteId" />
+      <label for="uploadPhotoFile" style="display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px;">
+        Photo (JPEG, PNG, or WebP, max 5 MB)
+      </label>
+      <input type="file" id="uploadPhotoFile" accept="image/jpeg,image/png,image/webp" required style="width: 100%; margin-bottom: 10px;" />
+      <label for="uploadPhotoCaption" style="display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px;">
+        Caption (optional)
+      </label>
+      <input type="text" id="uploadPhotoCaption" maxlength="280" placeholder="e.g., Finished blanket in natural light" style="width: 100%;" />
+      <div id="uploadPhotoMsg" class="status-msg" style="margin-top: 8px;"></div>
+      <div class="modal-actions">
+        <button type="button" id="cancelUploadPhotoBtn">Cancel</button>
+        <button type="submit" class="btn-primary">Upload</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     let isAdmin = false;
     let palettesCache = [];
@@ -632,6 +653,9 @@
               <button type="button" class="btn-sm reaction-btn ${pinActive}" onclick="toggleReaction(${p.id}, 'crochet_hook')">
                 📌 ${Number(p.reactions?.crochet_hook || 0)}
               </button>
+              <button type="button" class="btn-sm" onclick="openUploadPhotoDialog(${p.id}, ${JSON.stringify(p.title || "")})">
+                📷 Upload Photo
+              </button>
               <a class="btn btn-sm" href="${escapeHtml(p.share_url || `/palette/${p.share_slug}`)}">Share Link</a>
               <a class="btn btn-sm" href="${escapeHtml(compareHref)}">Compare</a>
             </div>
@@ -748,6 +772,58 @@
 
     document.getElementById("closeAuditLogBtn")?.addEventListener("click", () => {
       document.getElementById("auditLogDialog")?.close();
+    });
+
+    window.openUploadPhotoDialog = function (paletteId, paletteTitle = "") {
+      const dialog = document.getElementById("uploadPhotoDialog");
+      document.getElementById("uploadPhotoPaletteId").value = String(paletteId);
+      document.getElementById("uploadPhotoTitle").textContent = paletteTitle
+        ? `Upload Photo — ${paletteTitle}`
+        : `Upload Photo #${paletteId}`;
+      document.getElementById("uploadPhotoFile").value = "";
+      document.getElementById("uploadPhotoCaption").value = "";
+      document.getElementById("uploadPhotoMsg").textContent = "";
+      dialog.showModal();
+    };
+
+    document.getElementById("cancelUploadPhotoBtn")?.addEventListener("click", () => {
+      document.getElementById("uploadPhotoDialog")?.close();
+    });
+
+    document.getElementById("uploadPhotoForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const paletteId = document.getElementById("uploadPhotoPaletteId").value;
+      const fileInput = document.getElementById("uploadPhotoFile");
+      const caption = document.getElementById("uploadPhotoCaption").value.trim();
+      const msgEl = document.getElementById("uploadPhotoMsg");
+      if (!fileInput.files.length) return;
+
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      if (caption) formData.append("caption", caption);
+
+      msgEl.className = "status-msg";
+      msgEl.textContent = "Uploading...";
+
+      try {
+        const res = await fetch(`/api/palettes/${paletteId}/photos`, {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Upload failed (HTTP ${res.status}).`);
+        document.getElementById("uploadPhotoDialog").close();
+        await loadGallery();
+        setGalleryStatus(
+          data.requires_approval
+            ? "Photo uploaded and queued for admin approval."
+            : "Photo uploaded and approved.",
+          "ok"
+        );
+      } catch (err) {
+        msgEl.className = "status-msg error";
+        msgEl.textContent = err.message;
+      }
     });
 
     window.adminApprovePhoto = async function (photoId, paletteId) {
