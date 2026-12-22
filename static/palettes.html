@@ -290,6 +290,29 @@
       object-fit: cover;
       display: block;
     }
+    .pending-photos-box {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pending-photo-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .pending-photo-row img {
+      width: 64px;
+      height: 52px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      flex: 0 0 auto;
+    }
 
     .status-msg { font-size: 0.88rem; }
     .status-msg.error { color: var(--danger-text); font-weight: 600; }
@@ -538,6 +561,30 @@
             `).join("")}</div>`
           : "";
 
+        const pendingPhotos = isAdmin && Array.isArray(p.pending_photos) ? p.pending_photos : [];
+        const pendingPhotosHtml = pendingPhotos.length
+          ? `
+            <div class="pending-photos-box">
+              <div style="font-size:0.8rem;font-weight:700;color:var(--warn-text);">
+                Pending Photo Approval (${pendingPhotos.length})
+              </div>
+              ${pendingPhotos.map((ph) => `
+                <div class="pending-photo-row">
+                  <img src="${escapeHtml(ph.url)}" alt="${escapeHtml(ph.caption || p.title)}" loading="lazy" />
+                  <div style="flex:1;min-width:0;font-size:0.8rem;">
+                    <div><strong>${escapeHtml(ph.submitted_by_display_name || "Member")}</strong></div>
+                    ${ph.caption ? `<div class="muted">${escapeHtml(ph.caption)}</div>` : ""}
+                  </div>
+                  <div style="display:flex;gap:4px;">
+                    <button type="button" class="btn-sm btn-primary" onclick="adminApprovePhoto(${ph.id}, ${p.id})">Approve</button>
+                    <button type="button" class="btn-sm btn-danger" onclick="adminRejectPhoto(${ph.id}, ${p.id})">Reject</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          `
+          : "";
+
         const sharedByText = isAnon
           ? (isAdmin ? "Shared by: Anonymous (hidden from members)" : "Shared anonymously")
           : `Shared by ${escapeHtml(p.creator_display_name || "Knotty Club Member")}`;
@@ -577,6 +624,7 @@
             <ul class="slots-list">${slotsHtml}</ul>
             ${tagsHtml ? `<div class="card-tags">${tagsHtml}</div>` : ""}
             ${photosHtml}
+            ${pendingPhotosHtml}
             <div class="reactions-row">
               <button type="button" class="btn-sm reaction-btn ${heartActive}" onclick="toggleReaction(${p.id}, 'heart')">
                 ❤️ ${Number(p.reactions?.heart || 0)}
@@ -701,6 +749,32 @@
     document.getElementById("closeAuditLogBtn")?.addEventListener("click", () => {
       document.getElementById("auditLogDialog")?.close();
     });
+
+    window.adminApprovePhoto = async function (photoId, paletteId) {
+      try {
+        setGalleryStatus("Approving project photo...");
+        const res = await fetch(`/api/palette-photos/${photoId}/approve`, { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Approve failed (HTTP ${res.status}).`);
+        await loadGallery();
+        setGalleryStatus(`Approved photo #${photoId} on palette #${paletteId}.`, "ok");
+      } catch (err) {
+        setGalleryStatus(err.message, "error");
+      }
+    };
+
+    window.adminRejectPhoto = async function (photoId, paletteId) {
+      try {
+        setGalleryStatus("Rejecting project photo...");
+        const res = await fetch(`/api/palette-photos/${photoId}/reject`, { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Reject failed (HTTP ${res.status}).`);
+        await loadGallery();
+        setGalleryStatus(`Rejected photo #${photoId} on palette #${paletteId}.`, "ok");
+      } catch (err) {
+        setGalleryStatus(err.message, "error");
+      }
+    };
 
     (async function init() {
       await refreshTier();
