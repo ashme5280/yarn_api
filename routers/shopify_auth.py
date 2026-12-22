@@ -7,6 +7,7 @@ import secrets
 import time
 from typing import Any, Literal
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import httpx
 from fastapi import (
@@ -26,7 +27,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from deps import delta_e_76, get_db, verify_shopify_app_proxy, require_admin
+from deps import delta_e_76, get_db, require_admin, verify_shopify_app_proxy
 from import_yarns import (
     Brand,
     ColorFamily,
@@ -38,6 +39,28 @@ from import_yarns import (
     YarnLineFiber,
     YarnWeight,
     hex_to_lab,
+)
+from models.palettes import (
+    PaletteTag,
+    SharedPalette,
+    SharedPalettePhoto,
+    SharedPaletteReaction,
+    SharedPaletteTag,
+)
+from routers.palettes import (
+    ALLOWED_PHOTO_CONTENT_TYPES,
+    MAX_PHOTO_BYTES,
+    AddPaletteTagsRequest,
+    CreateSharedPaletteRequest,
+    ToggleReactionRequest,
+    _compute_can_delete,
+    _delete_uploaded_photo_file,
+    _get_or_create_tags,
+    _r2_enabled,
+    _serialize_palettes,
+    _serialize_photo,
+    _upload_photo_to_r2,
+    create_shared_palette_record,
 )
 from routers.public import AIPaletteRequest, generate_ai_yarn_palette
 
@@ -436,7 +459,6 @@ async def verify_knotty_club_membership(
 
     has_club_tag = MEMBER_TAG in matched_tags
 
-    # Do NOT set request.session["shopify_authenticated"] from an unverified email POST.
     return {
         "email": cleaned_email,
         "has_the_knotty_club_tag": has_club_tag,
@@ -796,11 +818,6 @@ async def proxy_create_palette(
             detail="The Knotty Club membership is required to create shared palettes.",
         )
 
-    from routers.palettes import (
-        CreateSharedPaletteRequest,
-        create_shared_palette_record,
-    )
-
     req_model = CreateSharedPaletteRequest.model_validate(payload)
     actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
 
@@ -909,16 +926,11 @@ async def proxy_list_gallery_palettes(
             detail="The Knotty Club membership is required to view the community gallery.",
         )
 
-    from models.palettes import (
-        PaletteTag,
-        SharedPalette,
-        SharedPaletteReaction,
-        SharedPaletteTag,
-    )
-    from routers.palettes import _serialize_palettes
-
     viewer_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
-    stmt = select(SharedPalette).where(SharedPalette.is_public_gallery.is_(True))
+    stmt = select(SharedPalette).where(
+        SharedPalette.is_public_gallery.is_(True),
+        SharedPalette.is_hidden.is_(False),
+    )
 
     if pinned_only:
         pinned_subq = select(SharedPaletteReaction.palette_id).where(
@@ -985,9 +997,6 @@ async def proxy_toggle_palette_reaction(
             detail="The Knotty Club membership is required to react to gallery palettes.",
         )
 
-    from models.palettes import SharedPalette, SharedPaletteReaction
-    from routers.palettes import ToggleReactionRequest, _serialize_palettes
-
     req_model = ToggleReactionRequest.model_validate(payload)
     actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
 
@@ -995,6 +1004,7 @@ async def proxy_toggle_palette_reaction(
         select(SharedPalette).where(
             SharedPalette.id == palette_id,
             SharedPalette.is_public_gallery.is_(True),
+            SharedPalette.is_hidden.is_(False),
         )
     )
     if not palette:
@@ -1039,9 +1049,6 @@ async def proxy_list_palette_photos(
         if customer_id
         else (None, False, [])
     )
-
-    from models.palettes import SharedPalette
-    from routers.palettes import SharedPalettePhoto, _serialize_photo
 
     palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
     if not palette:
@@ -1109,21 +1116,12 @@ async def proxy_upload_palette_photo(
             detail="The Knotty Club membership is required to upload project photos.",
         )
 
-    from uuid import uuid4
-    from models.palettes import SharedPalette
-    from routers.palettes import (
-        ALLOWED_PHOTO_CONTENT_TYPES,
-        MAX_PHOTO_BYTES,
-        UPLOAD_DIR,
-        SharedPalettePhoto,
-        _serialize_photo,
-    )
-
     palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
     if not palette:
         raise HTTPException(status_code=404, detail="Palette not found")
 
-    ext = ALLOWED_PHOTO_CONTENT_TYPES.get((file.content_type or "").lower())
+    content_type = (file.content_type or "").lower()
+    ext = ALLOWED_PHOTO_CONTENT_TYPES.get(content_type)
     if not ext:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -1142,16 +1140,25 @@ async def proxy_upload_palette_photo(
             detail="Image exceeds the 5 MB size limit.",
         )
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid4().hex}{ext}"
-    (UPLOAD_DIR / filename).write_bytes(content)
+    if not _r2_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="R2 storage is not configured.",
+        )
+
+    object_key = f"pending/palette_photos/{uuid4().hex}{ext}"
+    image_url = _upload_photo_to_r2(
+        key=object_key,
+        content=content,
+        content_type=content_type,
+    )
 
     actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
     clean_caption = (caption or "").strip()[:280] or None
 
     photo = SharedPalettePhoto(
         palette_id=palette_id,
-        image_url=f"/static/uploads/palette_photos/{filename}",
+        image_url=image_url,
         caption=clean_caption,
         status="pending",
         submitted_by_email=actor_email,
@@ -1190,13 +1197,6 @@ async def proxy_add_palette_tags(
             detail="The Knotty Club membership is required to tag gallery palettes.",
         )
 
-    from models.palettes import SharedPalette, SharedPaletteTag
-    from routers.palettes import (
-        AddPaletteTagsRequest,
-        _get_or_create_tags,
-        _serialize_palettes,
-    )
-
     req_model = AddPaletteTagsRequest.model_validate(payload)
     actor_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
 
@@ -1204,6 +1204,7 @@ async def proxy_add_palette_tags(
         select(SharedPalette).where(
             SharedPalette.id == palette_id,
             SharedPalette.is_public_gallery.is_(True),
+            SharedPalette.is_hidden.is_(False),
         )
     )
     if not palette:
@@ -1260,12 +1261,6 @@ async def proxy_delete_palette_photo(
             detail="The Knotty Club membership is required to delete project photos.",
         )
 
-    from routers.palettes import (
-        SharedPalettePhoto,
-        _compute_can_delete,
-        _delete_uploaded_photo_file,
-    )
-
     photo = db.scalar(
         select(SharedPalettePhoto).where(
             SharedPalettePhoto.id == photo_id,
@@ -1294,11 +1289,11 @@ async def proxy_get_shared_palette_by_slug(
     proxy_ctx: dict = Depends(verify_shopify_app_proxy),
     db: Session = Depends(get_db),
 ):
-    from models.palettes import SharedPalette
-    from routers.palettes import _serialize_palettes
-
     palette = db.scalar(
-        select(SharedPalette).where(SharedPalette.share_slug == share_slug.strip())
+        select(SharedPalette).where(
+            SharedPalette.share_slug == share_slug.strip(),
+            SharedPalette.is_hidden.is_(False),
+        )
     )
     if not palette:
         raise HTTPException(status_code=404, detail="Shared palette not found")

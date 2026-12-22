@@ -430,6 +430,11 @@
     }
     const esc = escapeHtml;
 
+    function syncPalettesCache(nextPalettes) {
+      palettesCache = Array.isArray(nextPalettes) ? nextPalettes : [];
+      window.currentPalettes = palettesCache;
+    }
+
     async function refreshTier() {
       try {
         const res = await fetch("/api/auth/tier");
@@ -487,7 +492,7 @@
       if (!res.ok) {
         throw new Error(data.detail || `Moderation failed (HTTP ${res.status}).`);
       }
-      palettesCache = palettesCache.map((p) => (p.id === paletteId ? data : p));
+      syncPalettesCache(palettesCache.map((p) => (p.id === paletteId ? data : p)));
       renderGallery(palettesCache);
       return data;
     }
@@ -540,7 +545,7 @@
       });
       if (!res.ok) return;
       const updated = await res.json();
-      palettesCache = palettesCache.map((p) => (p.id === paletteId ? updated : p));
+      syncPalettesCache(palettesCache.map((p) => (p.id === paletteId ? updated : p)));
       renderGallery(palettesCache);
     };
 
@@ -627,7 +632,7 @@
               <button type="button" class="btn-sm" onclick="adminTogglePaletteAnon(${p.id}, ${!isAnon})">
                 ${isAnon ? "Restore Shared By" : "Hide Shared By"}
               </button>
-              <button type="button" class="btn-sm" onclick="openPaletteAuditLog(${p.id}, ${JSON.stringify(p.title || "")})">Audit Log</button>
+              <button type="button" class="btn-sm" onclick="openPaletteAuditLog(${p.id})">Audit Log</button>
               ${p.creator_email ? `<div class="admin-meta">Owner email (admin only): ${escapeHtml(p.creator_email)}</div>` : ""}
             </div>
           `
@@ -653,7 +658,7 @@
               <button type="button" class="btn-sm reaction-btn ${pinActive}" onclick="toggleReaction(${p.id}, 'crochet_hook')">
                 📌 ${Number(p.reactions?.crochet_hook || 0)}
               </button>
-              <button type="button" class="btn-sm" onclick="openUploadPhotoDialog(${p.id}, ${JSON.stringify(p.title || "")})">
+              <button type="button" class="btn-sm" onclick="openUploadPhotoDialog(${p.id})">
                 📷 Upload Photo
               </button>
               <a class="btn btn-sm" href="${escapeHtml(p.share_url || `/palette/${p.share_slug}`)}">Share Link</a>
@@ -681,7 +686,7 @@
         return;
       }
       const data = await res.json();
-      palettesCache = Array.isArray(data.palettes) ? data.palettes : [];
+      syncPalettesCache(data.palettes);
       renderGallery(palettesCache);
     }
 
@@ -727,7 +732,9 @@
       return parts.length ? parts.join("<br />") : "No field diff recorded.";
     }
 
-    window.openPaletteAuditLog = async function (paletteId, paletteTitle = "") {
+    window.openPaletteAuditLog = async function (paletteId, fallbackTitle = "") {
+      const palette = (window.currentPalettes || palettesCache).find((item) => item.id === paletteId);
+      const paletteTitle = palette ? (palette.title || "") : fallbackTitle;
       const dialog = document.getElementById("auditLogDialog");
       const titleEl = document.getElementById("auditLogTitle");
       const metaEl = document.getElementById("auditLogMeta");
@@ -774,7 +781,9 @@
       document.getElementById("auditLogDialog")?.close();
     });
 
-    window.openUploadPhotoDialog = function (paletteId, paletteTitle = "") {
+    window.openUploadPhotoDialog = function (paletteId, fallbackTitle = "") {
+      const palette = (window.currentPalettes || palettesCache).find((item) => item.id === paletteId);
+      const paletteTitle = palette ? (palette.title || "") : fallbackTitle;
       const dialog = document.getElementById("uploadPhotoDialog");
       document.getElementById("uploadPhotoPaletteId").value = String(paletteId);
       document.getElementById("uploadPhotoTitle").textContent = paletteTitle
