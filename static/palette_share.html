@@ -3,373 +3,457 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shared Yarn Palette</title>
+  <title>Shared Palette — YarnAPI</title>
   <style>
+    *, *::before, *::after { box-sizing: border-box; }
     :root {
       --bg: #f6f3ee;
       --surface: #ffffff;
       --surface-subtle: #f0ebe3;
-      --ink: #22201e;
-      --muted: #666059;
       --border: #dfd8cd;
+      --text: #22201e;
+      --muted: #666059;
       --accent: #3d5a4c;
-      --accent-hover: #2f463b;
-      --warn-bg: #fdf4e4;
-      --warn-border: #e3bc78;
-      --warn-text: #7a4b00;
+      --accent-hover: #2d453a;
+      --accent-soft: #e6f0ec;
       --radius: 12px;
       --shadow: 0 4px 18px rgba(34, 32, 30, 0.06);
     }
-    * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 24px 16px 56px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
-      color: var(--ink);
+      color: var(--text);
+      line-height: 1.5;
     }
+
     .wrap {
-      max-width: 780px;
-      margin: 36px auto;
-      padding: 0 20px;
-    }
-    .card {
+      max-width: 920px;
+      margin: 0 auto;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      overflow: hidden;
+      padding: 24px;
       box-shadow: var(--shadow);
     }
+
+    .nav-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid var(--accent);
+      text-decoration: none;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sec {
+      background: var(--surface-subtle);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-sec:hover:not(:disabled) { background: #e6dfd4; }
+    .btn-sm { padding: 4px 10px; font-size: 0.8rem; }
+
+    h1 { margin: 4px 0 6px; font-size: 1.65rem; }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 12px; }
+    .desc { margin: 0 0 16px; font-size: 0.98rem; }
+
     .swatches {
       display: flex;
-      height: 120px;
+      height: 96px;
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 14px 0 18px;
+      border: 1px solid var(--border);
     }
     .swatch {
-      flex: 1;
+      flex: 1 1 0;
+      min-width: 0;
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      padding: 8px;
+      padding: 6px;
+    }
+    .swatch span {
       color: #fff;
       font-weight: 700;
-      font-size: 0.82rem;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+      font-size: 0.76rem;
+      background: rgba(0, 0, 0, 0.52);
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .content {
-      padding: 22px 24px;
-    }
-    .btn {
-      display: inline-block;
-      margin-top: 14px;
-      padding: 8px 14px;
-      border-radius: 8px;
-      background: var(--accent);
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.88rem;
-      border: 1px solid var(--accent);
-      cursor: pointer;
-    }
-    .btn:hover { background: var(--accent-hover); }
-    button {
-      font-family: inherit;
-      font-size: 0.86rem;
-      font-weight: 600;
-      padding: 7px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--ink);
-      cursor: pointer;
-    }
-    button:hover { background: var(--surface-subtle); }
-    button.btn-primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
-    button.btn-primary:hover { background: var(--accent-hover); }
-    input[type="text"] {
-      font-family: inherit;
+
+    .slots-list {
+      margin: 0 0 16px;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
       font-size: 0.92rem;
-      padding: 8px 10px;
+    }
+
+    .tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    .tag-pill {
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .photos-section {
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .photos-section h2 {
+      margin: 0 0 10px;
+      font-size: 1.08rem;
+    }
+    .photos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .photo-tile {
+      position: relative;
       border: 1px solid var(--border);
       border-radius: 8px;
-      background: var(--surface);
-      color: var(--ink);
+      overflow: hidden;
+      background: var(--surface-subtle);
     }
-    .pill {
-      display: inline-flex;
-      align-items: center;
+    .photo-tile.is-cover {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .photo-tile img {
+      width: 100%;
+      height: 118px;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+    }
+    .cover-badge {
+      position: absolute;
+      top: 6px;
+      left: 6px;
       padding: 2px 8px;
       border-radius: 999px;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 700;
-      background: var(--warn-bg);
-      color: var(--warn-text);
-      border: 1px solid var(--warn-border);
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.7);
     }
-    .muted { color: var(--muted); }
-    dialog {
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-      max-width: 440px;
-      width: calc(100% - 32px);
+    .photo-more-btn {
+      margin-top: 10px;
+    }
+
+    /* Lightbox */
+    .photo-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(18, 22, 19, 0.86);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .photo-lightbox[hidden] { display: none; }
+    .photo-lightbox-dialog {
+      position: relative;
+      max-width: min(92vw, 980px);
+      max-height: 90vh;
       background: var(--surface);
-      color: var(--ink);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
-    dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+    .photo-lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .photo-lightbox-caption {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+    .photo-lightbox-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .photo-lightbox-counter {
+      font-size: 0.84rem;
+      color: var(--muted);
+      min-width: 56px;
+      text-align: center;
+    }
+    .photo-lightbox-img {
+      max-width: 100%;
+      max-height: calc(90vh - 96px);
+      object-fit: contain;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card" id="shareCard">
-      <div class="content">Loading shared palette...</div>
-    </div>
+  <main class="wrap" id="root" aria-live="polite">
+    Loading shared palette...
+  </main>
 
-    <section id="adminShareModerationCard" class="card content" style="display: none; margin-top: 16px;">
-      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
-        <strong>Admin Moderation</strong>
-        <div id="shareAdminBadges" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+  <div id="sharePhotoLightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-label="Project photo preview" hidden>
+    <div class="photo-lightbox-dialog">
+      <div class="photo-lightbox-bar">
+        <p id="sharePhotoLightboxCaption" class="photo-lightbox-caption"></p>
+        <div class="photo-lightbox-nav">
+          <button type="button" class="btn btn-sec btn-sm" id="sharePhotoLightboxPrev" aria-label="Previous photo">←</button>
+          <span id="sharePhotoLightboxCounter" class="photo-lightbox-counter">1 / 1</span>
+          <button type="button" class="btn btn-sec btn-sm" id="sharePhotoLightboxNext" aria-label="Next photo">→</button>
+          <button type="button" class="btn btn-sec btn-sm" id="sharePhotoLightboxClose" aria-label="Close photo preview">Close ✕</button>
+        </div>
       </div>
-      <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">
-        <button type="button" id="shareEditTitleBtn">Edit Title</button>
-        <button type="button" id="shareToggleHiddenBtn">Hide Palette</button>
-        <button type="button" id="shareToggleAnonBtn">Hide Shared By</button>
-        <button type="button" id="shareAuditLogBtn">Audit Log</button>
-      </div>
-      <div id="shareAdminOwnerEmail" class="muted" style="margin-top: 8px; font-size: 0.85rem;"></div>
-      <div id="shareAdminStatus" style="margin-top: 8px; font-size: 0.88rem;"></div>
-    </section>
+      <img id="sharePhotoLightboxImg" class="photo-lightbox-img" src="" alt="" />
+    </div>
   </div>
 
-  <dialog id="shareRenameDialog">
-    <h3 style="margin-top: 0;">Edit Palette Title</h3>
-    <form id="shareRenameForm">
-      <input type="text" id="shareRenameInput" required maxlength="140" style="width: 100%;" />
-      <div id="shareRenameMsg" style="margin-top: 8px; font-size: 0.86rem;"></div>
-      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;">
-        <button type="button" id="shareCancelRenameBtn">Cancel</button>
-        <button type="submit" class="btn-primary">Save Title</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="auditLogDialog" style="max-width: 560px; width: calc(100% - 32px);">
-    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-      <h3 id="auditLogTitle" style="margin: 0;">Moderation Audit Log</h3>
-      <button type="button" id="closeAuditLogBtn">Close</button>
-    </div>
-    <div id="auditLogMeta" class="muted" style="margin-top: 4px; font-size: 0.84rem;"></div>
-    <div id="auditLogBody" style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto;">
-      Loading...
-    </div>
-  </dialog>
-
   <script>
-    const slug = window.location.pathname.split("/").filter(Boolean).pop();
-    let currentPalette = null;
-    let isAdmin = false;
+    const root = document.getElementById("root");
+    const lightboxEl = document.getElementById("sharePhotoLightbox");
+    const lightboxImg = document.getElementById("sharePhotoLightboxImg");
+    const lightboxCaption = document.getElementById("sharePhotoLightboxCaption");
+    const lightboxCounter = document.getElementById("sharePhotoLightboxCounter");
+    const lightboxPrev = document.getElementById("sharePhotoLightboxPrev");
+    const lightboxNext = document.getElementById("sharePhotoLightboxNext");
+    const lightboxClose = document.getElementById("sharePhotoLightboxClose");
 
-    function esc(v) {
-      return String(v ?? "")
+    let currentPalette = null;
+    let showAllPhotos = false;
+    let lightboxItems = [];
+    let lightboxIndex = -1;
+
+    function esc(str) {
+      return String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
     }
 
-    async function fetchAuthTier() {
-      try {
-        const res = await fetch("/api/auth/tier");
-        if (!res.ok) return false;
-        const data = await res.json();
-        return Boolean(data.is_admin);
-      } catch {
-        return false;
+    function extractSlug() {
+      const parts = window.location.pathname.split("/").filter(Boolean);
+      const idx = parts.indexOf("palette");
+      if (idx >= 0 && parts[idx + 1]) return decodeURIComponent(parts[idx + 1]);
+      return decodeURIComponent(parts[parts.length - 1] || "");
+    }
+
+    function collectLightboxItems(palette) {
+      if (!palette) return [];
+      const seen = new Set();
+      const combined = [];
+      const buckets = [
+        ...(Array.isArray(palette.photos) ? palette.photos : []),
+        ...(Array.isArray(palette.my_photos) ? palette.my_photos : []),
+        ...(Array.isArray(palette.pending_photos) ? palette.pending_photos : []),
+      ];
+      for (const ph of buckets) {
+        if (!ph || !ph.url) continue;
+        const key = ph.id != null ? `id:${ph.id}` : `url:${ph.url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const owner = ph.submitted_by_display_name || "Member";
+        const statusTag = ph.status && ph.status !== "approved" ? ` (${ph.status})` : "";
+        const base = ph.caption ? `${owner} — ${ph.caption}` : owner;
+        combined.push({ url: ph.url, caption: `${base}${statusTag}` });
+      }
+      return combined;
+    }
+
+    function renderLightboxFrame() {
+      if (!lightboxEl || !lightboxImg || !lightboxItems.length) return;
+      const len = lightboxItems.length;
+      lightboxIndex = ((lightboxIndex % len) + len) % len;
+      const current = lightboxItems[lightboxIndex];
+      lightboxImg.src = current.url;
+      lightboxImg.alt = current.caption || "Project photo";
+      if (lightboxCaption) lightboxCaption.textContent = current.caption || "Project photo";
+      if (lightboxCounter) lightboxCounter.textContent = `${lightboxIndex + 1} / ${len}`;
+      const multi = len > 1;
+      if (lightboxPrev) lightboxPrev.disabled = !multi;
+      if (lightboxNext) lightboxNext.disabled = !multi;
+    }
+
+    function openLightbox(url, caption) {
+      if (!lightboxEl || !lightboxImg || !url) return;
+      const pool = collectLightboxItems(currentPalette);
+      if (pool.length) {
+        lightboxItems = pool;
+        const found = pool.findIndex((item) => item.url === url);
+        lightboxIndex = found >= 0 ? found : 0;
+      } else {
+        lightboxItems = [{ url, caption: caption || "Project photo" }];
+        lightboxIndex = 0;
+      }
+      renderLightboxFrame();
+      lightboxEl.hidden = false;
+      lightboxClose?.focus();
+    }
+
+    function stepLightbox(delta) {
+      if (lightboxItems.length <= 1) return;
+      lightboxIndex += delta;
+      renderLightboxFrame();
+    }
+
+    function closeLightbox() {
+      if (!lightboxEl) return;
+      lightboxEl.hidden = true;
+      lightboxItems = [];
+      lightboxIndex = -1;
+      if (lightboxImg) {
+        lightboxImg.src = "";
+        lightboxImg.alt = "";
       }
     }
+
+    lightboxPrev?.addEventListener("click", () => stepLightbox(-1));
+    lightboxNext?.addEventListener("click", () => stepLightbox(1));
+    lightboxClose?.addEventListener("click", closeLightbox);
+    lightboxEl?.addEventListener("click", (e) => {
+      if (e.target === lightboxEl) closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!lightboxEl || lightboxEl.hidden) return;
+      if (e.key === "Escape") closeLightbox();
+      else if (e.key === "ArrowLeft") stepLightbox(-1);
+      else if (e.key === "ArrowRight") stepLightbox(1);
+    });
 
     function renderPalette(p) {
-      const card = document.getElementById("shareCard");
-      const items = p.items || [];
-      const swatches = items
-        .map((i) => `<div class="swatch" style="background:${esc(i.hex_color || "#888")}">${esc(i.hex_color || "")}</div>`)
-        .join("");
-      const list = items
-        .map((i) => `<li><strong>${esc(i.brand)}</strong> — ${esc(i.brand_color_name)} (${esc(i.hex_color || "")})</li>`)
-        .join("");
-      const authorText = p.is_anonymous
-        ? (isAdmin ? "Shared by: Anonymous (hidden from members)" : "Shared anonymously")
-        : `Shared by ${p.creator_display_name || "Creator"}`;
+      const items = Array.isArray(p.items) ? p.items : [];
+      const ids = items.map((i) => i.colorway_id).filter(Boolean);
+      const compareHref = ids.length ? `/compare?ids=${encodeURIComponent(ids.join(","))}` : "/compare";
 
-      document.title = `${p.title || "Shared Yarn Palette"} — YarnAPI`;
-      card.innerHTML = `
-        <div class="swatches">${swatches}</div>
-        <div class="content">
-          <h1 style="margin:0 0 6px;">${esc(p.title)}</h1>
-          <div style="color:var(--muted);font-size:0.88rem;margin-bottom:12px;">${esc(authorText)}</div>
-          ${p.description ? `<p>${esc(p.description)}</p>` : ""}
-          <ul>${list}</ul>
-          <a class="btn" href="/">Explore in Yarn Studio</a>
-        </div>
-      `;
-    }
-
-    function renderAdminShareControls() {
-      const panel = document.getElementById("adminShareModerationCard");
-      if (!panel) return;
-      if (!isAdmin || !currentPalette) {
-        panel.style.display = "none";
-        return;
-      }
-
-      panel.style.display = "block";
-      const isHidden = Boolean(currentPalette.is_hidden);
-      const isAnon = Boolean(currentPalette.is_anonymous);
-
-      document.getElementById("shareToggleHiddenBtn").textContent =
-        isHidden ? "Unhide Palette" : "Hide Palette";
-      document.getElementById("shareToggleAnonBtn").textContent =
-        isAnon ? "Restore Shared By" : "Hide Shared By";
-
-      const badges = [];
-      if (isHidden) badges.push(`<span class="pill">Hidden</span>`);
-      if (isAnon) badges.push(`<span class="pill">Shared by Hidden</span>`);
-      document.getElementById("shareAdminBadges").innerHTML = badges.join("");
-
-      const ownerEl = document.getElementById("shareAdminOwnerEmail");
-      ownerEl.textContent = currentPalette.creator_email
-        ? `Owner email (admin only): ${currentPalette.creator_email}`
-        : "";
-    }
-
-    async function patchShareModeration(payload) {
-      if (!currentPalette?.id) return null;
-      const statusEl = document.getElementById("shareAdminStatus");
-      const res = await fetch(`/api/admin/palettes/${currentPalette.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (statusEl) statusEl.textContent = data.detail || "Moderation update failed.";
-        return null;
-      }
-      currentPalette = data;
-      renderPalette(currentPalette);
-      renderAdminShareControls();
-      if (statusEl) statusEl.textContent = "Saved.";
-      return data;
-    }
-
-    const renameDialog = document.getElementById("shareRenameDialog");
-    const renameForm = document.getElementById("shareRenameForm");
-    const renameInput = document.getElementById("shareRenameInput");
-
-    document.getElementById("shareEditTitleBtn")?.addEventListener("click", () => {
-      if (!currentPalette) return;
-      renameInput.value = currentPalette.title || "";
-      document.getElementById("shareRenameMsg").textContent = "";
-      renameDialog.showModal();
-    });
-
-    document.getElementById("shareCancelRenameBtn")?.addEventListener("click", () => {
-      renameDialog.close();
-    });
-
-    renameForm?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const title = renameInput.value.trim();
-      if (!title) return;
-      const updated = await patchShareModeration({ title });
-      if (updated) renameDialog.close();
-    });
-
-    document.getElementById("shareToggleHiddenBtn")?.addEventListener("click", () => {
-      patchShareModeration({ is_hidden: !Boolean(currentPalette?.is_hidden) });
-    });
-
-    document.getElementById("shareToggleAnonBtn")?.addEventListener("click", () => {
-      patchShareModeration({ is_anonymous: !Boolean(currentPalette?.is_anonymous) });
-    });
-
-    function formatAuditChanges(changes) {
-      if (!changes || typeof changes !== "object") return "No field diff recorded.";
-      const parts = [];
-      for (const [field, diff] of Object.entries(changes)) {
-        const fromVal = diff && "from" in diff ? JSON.stringify(diff.from) : "null";
-        const toVal = diff && "to" in diff ? JSON.stringify(diff.to) : "null";
-        parts.push(`<strong>${esc(field)}</strong>: <code>${esc(fromVal)}</code> → <code>${esc(toVal)}</code>`);
-      }
-      return parts.length ? parts.join("<br />") : "No field diff recorded.";
-    }
-
-    window.openPaletteAuditLog = async function (paletteId, paletteTitle = "") {
-      const dialog = document.getElementById("auditLogDialog");
-      const titleEl = document.getElementById("auditLogTitle");
-      const metaEl = document.getElementById("auditLogMeta");
-      const bodyEl = document.getElementById("auditLogBody");
-      if (!dialog) return;
-
-      titleEl.textContent = paletteTitle ? `Audit Log — ${paletteTitle}` : `Audit Log #${paletteId}`;
-      metaEl.textContent = "Fetching admin moderation history...";
-      bodyEl.innerHTML = `<div class="muted">Loading...</div>`;
-      dialog.showModal();
-
-      const res = await fetch(`/api/admin/palettes/${paletteId}/audit-log?limit=50`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        metaEl.textContent = "";
-        bodyEl.innerHTML = `<div style="color:#8f1d1d;font-weight:600;">${esc(data.detail || `Failed to load audit log (HTTP ${res.status}).`)}</div>`;
-        return;
-      }
-
-      const entries = Array.isArray(data.entries) ? data.entries : [];
-      metaEl.textContent = `Slug: ${data.share_slug || ""} · ${entries.length} entr${entries.length === 1 ? "y" : "ies"}`;
-
-      if (!entries.length) {
-        bodyEl.innerHTML = `<div class="muted">No moderation edits recorded yet.</div>`;
-        return;
-      }
-
-      bodyEl.innerHTML = entries.map((entry) => {
-        const when = entry.created_at ? new Date(entry.created_at).toLocaleString() : "Unknown time";
-        return `
-          <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface-subtle,#f0eee9);">
-            <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.82rem;color:var(--muted);">
-              <strong>${esc(entry.actor_email)}</strong>
-              <span>${esc(when)}</span>
-            </div>
-            <div style="margin-top:6px;font-size:0.88rem;line-height:1.45;">${formatAuditChanges(entry.changes)}</div>
-            ${entry.reason ? `<div style="margin-top:4px;font-size:0.82rem;color:var(--muted);">Reason: ${esc(entry.reason)}</div>` : ""}
-          </div>
-        `;
+      const swatchesHtml = items.map((i) => {
+        const hex = i.hex_color || "#888888";
+        return `<div class="swatch" style="background:${esc(hex)};"><span>${esc(String(hex).toUpperCase())}</span></div>`;
       }).join("");
-    };
 
-    document.getElementById("shareAuditLogBtn")?.addEventListener("click", () => {
-      if (!currentPalette) return;
-      openPaletteAuditLog(currentPalette.id, currentPalette.title || "");
-    });
+      const slotsHtml = items.map((i) => {
+        const role = i.role_label ? `<em>${esc(i.role_label)}:</em> ` : "";
+        return `<li>${role}<strong>${esc(i.brand || "")}</strong> — ${esc(i.brand_color_name || "")}</li>`;
+      }).join("");
 
-    document.getElementById("closeAuditLogBtn")?.addEventListener("click", () => {
-      document.getElementById("auditLogDialog")?.close();
-    });
+      const tags = Array.isArray(p.tags) ? p.tags : [];
+      const tagsHtml = tags.length
+        ? `<div class="tags-row">${tags.map((t) => `<span class="tag-pill">#${esc(t.name)}</span>`).join("")}</div>`
+        : "";
 
-    (async () => {
-      const card = document.getElementById("shareCard");
-      isAdmin = await fetchAuthTier();
+      const photos = Array.isArray(p.photos) ? p.photos : [];
+      const hasExplicitCover = photos.some((ph) => Boolean(ph.is_cover));
+      const visiblePhotos = showAllPhotos ? photos : photos.slice(0, 4);
+      const extraCount = photos.length - visiblePhotos.length;
+
+      const photosSectionHtml = photos.length
+        ? `
+          <section class="photos-section">
+            <h2>Project Photos (${photos.length})</h2>
+            <div class="photos-grid">
+              ${visiblePhotos.map((ph, idx) => {
+                const isCover = Boolean(ph.is_cover) || (!hasExplicitCover && idx === 0);
+                return `
+                  <div class="photo-tile ${isCover ? "is-cover" : ""}">
+                    ${isCover ? `<span class="cover-badge">Cover</span>` : ""}
+                    <img src="${esc(ph.url)}" alt="${esc(ph.caption || p.title || "Project photo")}" loading="lazy" />
+                  </div>
+                `;
+              }).join("")}
+            </div>
+            ${photos.length > 4
+              ? `<button type="button" class="btn btn-sec btn-sm photo-more-btn" id="togglePhotosBtn">${showAllPhotos ? "Show less" : `+${extraCount}`}</button>`
+              : ""}
+          </section>
+        `
+        : "";
+
+      const sharedBy = p.is_anonymous
+        ? "Shared anonymously"
+        : `Shared by ${esc(p.creator_display_name || "Knotty Club Member")}`;
+
+      root.innerHTML = `
+        <div class="nav-row">
+          <a class="btn" href="${esc(compareHref)}">Compare These Colors</a>
+          <a class="btn btn-sec" href="/palettes">Gallery</a>
+          <a class="btn btn-sec" href="/">Back to Yarn Studio</a>
+        </div>
+        <h1>${esc(p.title || "Shared Palette")}</h1>
+        <div class="meta">${sharedBy}</div>
+        ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
+        <div class="swatches">${swatchesHtml}</div>
+        <ul class="slots-list">${slotsHtml}</ul>
+        ${tagsHtml}
+        ${photosSectionHtml}
+      `;
+
+      document.getElementById("togglePhotosBtn")?.addEventListener("click", () => {
+        showAllPhotos = !showAllPhotos;
+        renderPalette(currentPalette);
+      });
+
+      root.querySelectorAll(".photo-tile img").forEach((img) => {
+        img.addEventListener("click", () => {
+          openLightbox(img.getAttribute("src"), img.getAttribute("alt") || "Project photo");
+        });
+      });
+    }
+
+    (async function init() {
+      const slug = extractSlug();
+      if (!slug) {
+        root.innerHTML = `<h2>Palette not found</h2><p class="meta">Missing share slug.</p><a class="btn" href="/">Back to Yarn Studio</a>`;
+        return;
+      }
       const res = await fetch(`/api/palettes/share/${encodeURIComponent(slug)}`);
       if (!res.ok) {
-        card.innerHTML = `<div class="content"><h2>Palette not found</h2><a class="btn" href="/">Back to Yarn Studio</a></div>`;
+        root.innerHTML = `<h2>Palette not found</h2><p class="meta">This shared palette link may be invalid or removed.</p><a class="btn" href="/">Back to Yarn Studio</a>`;
         return;
       }
       currentPalette = await res.json();
       renderPalette(currentPalette);
-      renderAdminShareControls();
     })();
   </script>
 </body>

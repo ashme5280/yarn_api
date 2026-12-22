@@ -68,6 +68,11 @@
       color: #ffffff;
       border-color: #232946;
     }
+    .tier-badge.tier-free {
+      background: var(--surface-subtle);
+      color: var(--muted);
+      border-color: var(--border);
+    }
 
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
@@ -104,6 +109,7 @@
       text-decoration: none;
     }
     button:hover:not(:disabled), .btn:hover { background: var(--surface-subtle); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
     button.btn-danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
@@ -224,6 +230,15 @@
       color: var(--muted);
       border: 1px solid var(--border);
     }
+    .pill-cover {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    }
 
     .muted { color: var(--muted); font-size: 0.86rem; }
     .slots-list {
@@ -235,7 +250,7 @@
       gap: 3px;
     }
 
-    .card-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+    .card-tags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
     .card-tag {
       font-size: 0.74rem;
       padding: 2px 8px;
@@ -274,21 +289,47 @@
 
     .photos-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
       gap: 8px;
       margin-top: 6px;
     }
     .photo-tile {
+      position: relative;
       border: 1px solid var(--border);
       border-radius: 6px;
       overflow: hidden;
       background: var(--surface-subtle);
+      display: flex;
+      flex-direction: column;
+    }
+    .photo-tile.is-cover-tile {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
     }
     .photo-tile img {
       width: 100%;
-      height: 76px;
+      height: 78px;
       object-fit: cover;
       display: block;
+      cursor: zoom-in;
+    }
+    .photo-admin-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 4px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+    }
+    .photo-admin-bar button {
+      padding: 2px 5px;
+      font-size: 0.68rem;
+      border-radius: 5px;
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+    .photo-more-btn {
+      margin-top: 6px;
     }
     .pending-photos-box {
       margin-top: 6px;
@@ -312,6 +353,89 @@
       border-radius: 6px;
       border: 1px solid var(--border);
       flex: 0 0 auto;
+      cursor: zoom-in;
+    }
+
+    /* Photo lightbox modal */
+    .photo-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 20, 17, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .photo-lightbox[hidden] {
+      display: none;
+    }
+    .photo-lightbox-dialog {
+      position: relative;
+      max-width: min(92vw, 980px);
+      max-height: 90vh;
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .photo-lightbox-img {
+      max-width: 100%;
+      max-height: calc(90vh - 96px);
+      object-fit: contain;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+    }
+    .photo-lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .photo-lightbox-caption {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+    .photo-lightbox-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .photo-lightbox-counter {
+      font-size: 0.82rem;
+      color: var(--muted);
+      min-width: 56px;
+      text-align: center;
+    }
+    .pending-notice-box {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      font-size: 0.82rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pending-notice-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pending-notice-item img {
+      width: 44px;
+      height: 36px;
+      object-fit: cover;
+      border-radius: 5px;
+      border: 1px solid var(--warn-border);
+      cursor: zoom-in;
     }
 
     .status-msg { font-size: 0.88rem; }
@@ -335,7 +459,7 @@
   <header class="topbar">
     <div class="brand-group">
       <h1 class="brand-title">Community Palette Gallery</h1>
-      <span id="tierBadge" class="tier-badge">Member</span>
+      <span id="tierBadge" class="tier-badge tier-free">Free</span>
     </div>
     <div class="header-actions">
       <a class="btn" href="/">Back to Yarn Studio</a>
@@ -366,6 +490,22 @@
       <div class="card muted">Loading gallery palettes...</div>
     </section>
   </main>
+
+  <!-- Photo Lightbox Modal -->
+  <div id="photoLightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-label="Project photo preview" hidden>
+    <div class="photo-lightbox-dialog">
+      <div class="photo-lightbox-bar">
+        <p id="photoLightboxCaption" class="photo-lightbox-caption"></p>
+        <div class="photo-lightbox-nav">
+          <button type="button" class="btn-sm" id="photoLightboxPrev" aria-label="Previous photo">←</button>
+          <span id="photoLightboxCounter" class="photo-lightbox-counter">1 / 1</span>
+          <button type="button" class="btn-sm" id="photoLightboxNext" aria-label="Next photo">→</button>
+          <button type="button" class="btn-sm" id="photoLightboxClose" aria-label="Close photo preview">Close ✕</button>
+        </div>
+      </div>
+      <img id="photoLightboxImg" class="photo-lightbox-img" src="" alt="" />
+    </div>
+  </div>
 
   <!-- Admin Edit Title Dialog -->
   <dialog id="renamePaletteDialog">
@@ -418,8 +558,22 @@
 
   <script>
     let isAdmin = false;
+    let canContribute = false;
     let palettesCache = [];
     const activeTags = new Set();
+    const expandedPhotoCards = new Set();
+    const sessionPendingByPalette = new Map();
+
+    let lightboxItems = [];
+    let lightboxIndex = -1;
+
+    const lightboxEl = document.getElementById("photoLightbox");
+    const lightboxImg = document.getElementById("photoLightboxImg");
+    const lightboxCaption = document.getElementById("photoLightboxCaption");
+    const lightboxCounter = document.getElementById("photoLightboxCounter");
+    const lightboxPrev = document.getElementById("photoLightboxPrev");
+    const lightboxNext = document.getElementById("photoLightboxNext");
+    const lightboxClose = document.getElementById("photoLightboxClose");
 
     function escapeHtml(str) {
       return String(str ?? "")
@@ -429,6 +583,150 @@
         .replace(/"/g, "&quot;");
     }
     const esc = escapeHtml;
+
+    function getPendingPhotosForPalette(palette) {
+      const serverPending = Array.isArray(palette?.my_pending_photos) ? palette.my_pending_photos : [];
+      const sessionPending = sessionPendingByPalette.get(Number(palette?.id)) || [];
+      const seen = new Set();
+      const combined = [];
+      for (const ph of [...serverPending, ...sessionPending]) {
+        if (!ph || !ph.url) continue;
+        const key = ph.id != null ? `id:${ph.id}` : `url:${ph.url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        combined.push(ph);
+      }
+      return combined;
+    }
+
+    function collectPaletteLightboxItems(palette) {
+      if (!palette) return [];
+      const seen = new Set();
+      const combined = [];
+      const buckets = [
+        ...(Array.isArray(palette.photos) ? palette.photos : []),
+        ...(Array.isArray(palette.my_photos) ? palette.my_photos : []),
+        ...getPendingPhotosForPalette(palette),
+        ...(isAdmin && Array.isArray(palette.pending_photos) ? palette.pending_photos : []),
+      ];
+      for (const ph of buckets) {
+        if (!ph || !ph.url) continue;
+        const key = ph.id != null ? `id:${ph.id}` : `url:${ph.url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const owner = ph.submitted_by_display_name || "Member";
+        const statusTag = ph.status && ph.status !== "approved" ? ` (${ph.status})` : "";
+        const baseCaption = ph.caption ? `${owner} — ${ph.caption}` : owner;
+        combined.push({
+          url: ph.url,
+          caption: `${baseCaption}${statusTag}`,
+        });
+      }
+      return combined;
+    }
+
+    function renderLightboxFrame() {
+      if (!lightboxEl || !lightboxImg || !lightboxItems.length) return;
+      const idx = ((lightboxIndex % lightboxItems.length) + lightboxItems.length) % lightboxItems.length;
+      lightboxIndex = idx;
+      const current = lightboxItems[idx];
+      lightboxImg.src = current.url;
+      lightboxImg.alt = current.caption || "Project photo";
+      if (lightboxCaption) lightboxCaption.textContent = current.caption || "Project photo";
+      if (lightboxCounter) lightboxCounter.textContent = `${idx + 1} / ${lightboxItems.length}`;
+      const multi = lightboxItems.length > 1;
+      if (lightboxPrev) lightboxPrev.disabled = !multi;
+      if (lightboxNext) lightboxNext.disabled = !multi;
+    }
+
+    function openPhotoLightbox(url, caption, paletteId = null) {
+      if (!lightboxEl || !lightboxImg || !url) return;
+      const palette = paletteId != null
+        ? palettesCache.find((p) => Number(p.id) === Number(paletteId))
+        : null;
+      const pool = collectPaletteLightboxItems(palette);
+      if (pool.length) {
+        lightboxItems = pool;
+        const found = pool.findIndex((item) => item.url === url);
+        lightboxIndex = found >= 0 ? found : 0;
+      } else {
+        lightboxItems = [{ url, caption: caption || "Project photo" }];
+        lightboxIndex = 0;
+      }
+      renderLightboxFrame();
+      lightboxEl.hidden = false;
+      lightboxClose?.focus();
+    }
+
+    function stepPhotoLightbox(delta) {
+      if (lightboxItems.length <= 1) return;
+      lightboxIndex += delta;
+      renderLightboxFrame();
+    }
+
+    function closePhotoLightbox() {
+      if (!lightboxEl) return;
+      lightboxEl.hidden = true;
+      lightboxItems = [];
+      lightboxIndex = -1;
+      if (lightboxImg) {
+        lightboxImg.src = "";
+        lightboxImg.alt = "";
+      }
+    }
+
+    lightboxPrev?.addEventListener("click", () => stepPhotoLightbox(-1));
+    lightboxNext?.addEventListener("click", () => stepPhotoLightbox(1));
+    lightboxClose?.addEventListener("click", closePhotoLightbox);
+    lightboxEl?.addEventListener("click", (e) => {
+      if (e.target === lightboxEl) closePhotoLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!lightboxEl || lightboxEl.hidden) return;
+      if (e.key === "Escape") closePhotoLightbox();
+      else if (e.key === "ArrowLeft") stepPhotoLightbox(-1);
+      else if (e.key === "ArrowRight") stepPhotoLightbox(1);
+    });
+
+    document.getElementById("galleryGrid")?.addEventListener("click", (e) => {
+      const toggleBtn = e.target.closest("[data-toggle-photos]");
+      if (toggleBtn) {
+        const pid = Number(toggleBtn.getAttribute("data-toggle-photos"));
+        if (expandedPhotoCards.has(pid)) expandedPhotoCards.delete(pid);
+        else expandedPhotoCards.add(pid);
+        renderGallery(palettesCache);
+        return;
+      }
+
+      const card = e.target.closest(".palette-card");
+      const paletteId = card ? Number(card.getAttribute("data-palette-id")) : null;
+
+      const approvedImg = e.target.closest(".photo-tile img");
+      if (approvedImg) {
+        openPhotoLightbox(
+          approvedImg.getAttribute("src"),
+          approvedImg.getAttribute("alt") || "Project photo",
+          paletteId
+        );
+        return;
+      }
+
+      const myPendingImg = e.target.closest(".pending-notice-item img");
+      if (myPendingImg) {
+        const caption = `${myPendingImg.getAttribute("alt") || "Pending photo"} (Pending approval)`;
+        openPhotoLightbox(myPendingImg.getAttribute("src"), caption, paletteId);
+        return;
+      }
+
+      const pendingImg = e.target.closest(".pending-photo-row img");
+      if (pendingImg) {
+        const row = pendingImg.closest(".pending-photo-row");
+        const submitter = row?.querySelector("strong")?.textContent || "Member";
+        const note = row?.querySelector(".muted")?.textContent || "";
+        const caption = note ? `${submitter} — ${note}` : `${submitter} (Pending approval)`;
+        openPhotoLightbox(pendingImg.getAttribute("src"), caption, paletteId);
+      }
+    });
 
     function syncPalettesCache(nextPalettes) {
       palettesCache = Array.isArray(nextPalettes) ? nextPalettes : [];
@@ -441,11 +739,20 @@
         if (!res.ok) return;
         const data = await res.json();
         isAdmin = Boolean(data.is_admin);
+        const tier = String(data.tier || "").toLowerCase();
+        canContribute = isAdmin || tier === "member" || tier === "admin" || Boolean(data.is_member);
+
         const badge = document.getElementById("tierBadge");
-        badge.textContent = isAdmin ? "Admin" : "Member";
+        badge.textContent = isAdmin ? "Admin" : (canContribute ? "Member" : "Free");
         badge.classList.toggle("tier-admin", isAdmin);
+        badge.classList.toggle("tier-free", !isAdmin && !canContribute);
+
+        document.querySelectorAll("[data-requires-member]").forEach((el) => {
+          el.hidden = !canContribute;
+        });
       } catch {
         isAdmin = false;
+        canContribute = false;
       }
     }
 
@@ -496,6 +803,48 @@
       renderGallery(palettesCache);
       return data;
     }
+
+    window.adminSetCoverPhoto = async function (photoId, paletteId) {
+      try {
+        setGalleryStatus("Updating cover photo...");
+        const res = await fetch(`/api/admin/palette-photos/${photoId}/set-cover`, { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Set cover failed (HTTP ${res.status}).`);
+        await loadGallery();
+        setGalleryStatus(`Set photo #${photoId} as the cover photo on palette #${paletteId}.`, "ok");
+      } catch (err) {
+        setGalleryStatus(err.message, "error");
+      }
+    };
+
+    window.adminMovePhoto = async function (paletteId, photoId, direction) {
+      const palette = palettesCache.find((p) => Number(p.id) === Number(paletteId));
+      const photos = Array.isArray(palette?.photos) ? [...palette.photos] : [];
+      const idx = photos.findIndex((ph) => Number(ph.id) === Number(photoId));
+      if (idx < 0) return;
+
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= photos.length) return;
+
+      const [moved] = photos.splice(idx, 1);
+      photos.splice(targetIdx, 0, moved);
+      const photoIds = photos.map((ph) => Number(ph.id));
+
+      try {
+        setGalleryStatus("Saving photo order...");
+        const res = await fetch(`/api/admin/palettes/${paletteId}/photos/reorder`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ photo_ids: photoIds }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Reorder failed (HTTP ${res.status}).`);
+        await loadGallery();
+        setGalleryStatus("Updated photo order.", "ok");
+      } catch (err) {
+        setGalleryStatus(err.message, "error");
+      }
+    };
 
     window.adminRenamePalette = function (paletteId) {
       const palette = palettesCache.find((p) => p.id === paletteId);
@@ -579,12 +928,37 @@
         const tagsHtml = (p.tags || []).map((t) => `<span class="card-tag">#${escapeHtml(t.name)}</span>`).join("");
 
         const photos = Array.isArray(p.photos) ? p.photos : [];
+        const hasExplicitCover = photos.some((ph) => Boolean(ph.is_cover));
+        const isExpanded = expandedPhotoCards.has(p.id);
+        const visiblePhotos = isExpanded ? photos : photos.slice(0, 4);
+        const extraCount = photos.length - visiblePhotos.length;
+
         const photosHtml = photos.length
-          ? `<div class="photos-grid">${photos.map((ph) => `
-              <div class="photo-tile">
-                <img src="${escapeHtml(ph.url)}" alt="${escapeHtml(ph.caption || p.title)}" loading="lazy" />
-              </div>
-            `).join("")}</div>`
+          ? `
+            <div class="photos-grid">${visiblePhotos.map((ph, idx) => {
+              const isCover = Boolean(ph.is_cover) || (!hasExplicitCover && idx === 0);
+              const coverBadge = isCover ? `<span class="status-pill pill-cover">Cover</span>` : "";
+              const adminBar = isAdmin
+                ? `
+                  <div class="photo-admin-bar">
+                    <button type="button" onclick="adminMovePhoto(${p.id}, ${ph.id}, -1)" ${idx === 0 ? "disabled" : ""} title="Move left">←</button>
+                    <button type="button" onclick="adminMovePhoto(${p.id}, ${ph.id}, 1)" ${idx === visiblePhotos.length - 1 ? "disabled" : ""} title="Move right">→</button>
+                    <button type="button" onclick="adminSetCoverPhoto(${ph.id}, ${p.id})" ${isCover ? "disabled" : ""} title="Set as cover photo">${isCover ? "Cover ★" : "Set Cover"}</button>
+                  </div>
+                `
+                : "";
+              return `
+                <div class="photo-tile ${isCover ? "is-cover-tile" : ""}">
+                  ${coverBadge}
+                  <img src="${escapeHtml(ph.url)}" alt="${escapeHtml(ph.caption || p.title)}" loading="lazy" />
+                  ${adminBar}
+                </div>
+              `;
+            }).join("")}</div>
+            ${photos.length > 4
+              ? `<button type="button" class="btn-sm photo-more-btn" data-toggle-photos="${p.id}">${isExpanded ? "Show less" : `+${extraCount}`}</button>`
+              : ""}
+          `
           : "";
 
         const pendingPhotos = isAdmin && Array.isArray(p.pending_photos) ? p.pending_photos : [];
@@ -605,6 +979,21 @@
                     <button type="button" class="btn-sm btn-primary" onclick="adminApprovePhoto(${ph.id}, ${p.id})">Approve</button>
                     <button type="button" class="btn-sm btn-danger" onclick="adminRejectPhoto(${ph.id}, ${p.id})">Reject</button>
                   </div>
+                </div>
+              `).join("")}
+            </div>
+          `
+          : "";
+
+        const myPending = getPendingPhotosForPalette(p);
+        const myPendingHtml = !isAdmin && myPending.length
+          ? `
+            <div class="pending-notice-box">
+              <div><strong>⏳ Pending admin approval (${myPending.length})</strong> — visible to you until approved.</div>
+              ${myPending.map((ph) => `
+                <div class="pending-notice-item">
+                  ${ph.url ? `<img src="${escapeHtml(ph.url)}" alt="${escapeHtml(ph.caption || "Pending photo")}" loading="lazy" />` : ""}
+                  <span>${escapeHtml(ph.caption || "Uploaded photo awaiting review")}</span>
                 </div>
               `).join("")}
             </div>
@@ -638,8 +1027,12 @@
           `
           : "";
 
+        const uploadBtnHtml = canContribute
+          ? `<button type="button" class="btn-sm" data-requires-member onclick="openUploadPhotoDialog(${p.id})">📷 Upload Photo</button>`
+          : `<span class="muted" style="font-size:0.78rem;">Members can upload photos &amp; tags</span>`;
+
         return `
-          <article class="palette-card ${isHidden && isAdmin ? "is-hidden-card" : ""}">
+          <article class="palette-card ${isHidden && isAdmin ? "is-hidden-card" : ""}" data-palette-id="${p.id}">
             <div class="touching-strip">${stripHtml}</div>
             <div class="palette-title-row">
               <h2 class="palette-title">${escapeHtml(p.title || "Untitled Palette")}</h2>
@@ -650,6 +1043,7 @@
             <ul class="slots-list">${slotsHtml}</ul>
             ${tagsHtml ? `<div class="card-tags">${tagsHtml}</div>` : ""}
             ${photosHtml}
+            ${myPendingHtml}
             ${pendingPhotosHtml}
             <div class="reactions-row">
               <button type="button" class="btn-sm reaction-btn ${heartActive}" onclick="toggleReaction(${p.id}, 'heart')">
@@ -658,10 +1052,8 @@
               <button type="button" class="btn-sm reaction-btn ${pinActive}" onclick="toggleReaction(${p.id}, 'crochet_hook')">
                 📌 ${Number(p.reactions?.crochet_hook || 0)}
               </button>
-              <button type="button" class="btn-sm" onclick="openUploadPhotoDialog(${p.id})">
-                📷 Upload Photo
-              </button>
-              <a class="btn btn-sm" href="${escapeHtml(p.share_url || `/palette/${p.share_slug}`)}">Share Link</a>
+              ${uploadBtnHtml}
+              <a class="btn btn-sm" href="${escapeHtml(p.share_url || `/palette/${p.share_slug}`)}" target="_blank" rel="noopener noreferrer">Share Link</a>
               <a class="btn btn-sm" href="${escapeHtml(compareHref)}">Compare</a>
             </div>
             ${adminControlsHtml}
@@ -782,6 +1174,10 @@
     });
 
     window.openUploadPhotoDialog = function (paletteId, fallbackTitle = "") {
+      if (!canContribute) {
+        setGalleryStatus("Photo uploads are available for Member and Admin accounts.", "error");
+        return;
+      }
       const palette = (window.currentPalettes || palettesCache).find((item) => item.id === paletteId);
       const paletteTitle = palette ? (palette.title || "") : fallbackTitle;
       const dialog = document.getElementById("uploadPhotoDialog");
@@ -801,7 +1197,7 @@
 
     document.getElementById("uploadPhotoForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const paletteId = document.getElementById("uploadPhotoPaletteId").value;
+      const paletteId = Number(document.getElementById("uploadPhotoPaletteId").value);
       const fileInput = document.getElementById("uploadPhotoFile");
       const caption = document.getElementById("uploadPhotoCaption").value.trim();
       const msgEl = document.getElementById("uploadPhotoMsg");
@@ -821,11 +1217,30 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || `Upload failed (HTTP ${res.status}).`);
+
+        const pendingRecord = data.photo || (data.url ? {
+          id: data.photo_id ?? data.id ?? null,
+          url: data.url,
+          caption: data.caption ?? caption,
+          status: "pending",
+        } : null);
+
+        if (data.requires_approval && !isAdmin) {
+          const existing = sessionPendingByPalette.get(paletteId) || [];
+          existing.push(pendingRecord || {
+            id: data.photo_id ?? null,
+            url: "",
+            caption: caption || "Uploaded photo awaiting review",
+            status: "pending",
+          });
+          sessionPendingByPalette.set(paletteId, existing);
+        }
+
         document.getElementById("uploadPhotoDialog").close();
         await loadGallery();
         setGalleryStatus(
           data.requires_approval
-            ? "Photo uploaded and queued for admin approval."
+            ? "⏳ Photo uploaded — pending admin approval before appearing in the public gallery."
             : "Photo uploaded and approved.",
           "ok"
         );

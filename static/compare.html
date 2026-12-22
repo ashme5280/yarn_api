@@ -158,6 +158,12 @@
       cursor: pointer;
     }
 
+    .toggle-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
     /* Edge-to-edge swatch strip */
     .swatch-strip {
       display: flex;
@@ -168,6 +174,7 @@
       margin-bottom: 18px;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
       transition: filter 0.2s ease;
+      position: relative;
     }
 
     .swatch {
@@ -216,9 +223,27 @@
       opacity: 1;
     }
 
-    /* Vision filter states */
+    /* Lighting & vision filter states */
+    .filter-dim {
+      filter: brightness(0.62) contrast(0.95);
+    }
+    .filter-bright {
+      filter: brightness(1.22) contrast(1.04);
+    }
+    .filter-warm {
+      filter: sepia(0.32) saturate(1.22) brightness(1.03);
+    }
+    .filter-cool {
+      filter: contrast(1.04) brightness(1.03) saturate(0.9) hue-rotate(15deg);
+    }
     .filter-grayscale {
       filter: grayscale(100%);
+    }
+    .filter-grayscale.filter-dim {
+      filter: grayscale(100%) brightness(0.62) contrast(0.95);
+    }
+    .filter-grayscale.filter-bright {
+      filter: grayscale(100%) brightness(1.22) contrast(1.04);
     }
     .filter-protanopia {
       filter: url(#protanopia);
@@ -228,6 +253,23 @@
     }
     .filter-tritanopia {
       filter: url(#tritanopia);
+    }
+
+    .filter-warm .yarn-swatch-banner::after,
+    .swatch-strip.filter-warm::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 183, 94, 0.16);
+      pointer-events: none;
+    }
+    .filter-cool .yarn-swatch-banner::after,
+    .swatch-strip.filter-cool::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(130, 195, 255, 0.18);
+      pointer-events: none;
     }
 
     button, .btn {
@@ -288,9 +330,10 @@
     }
 
     .yarn-card {
+      position: relative;
       border: 1px solid var(--border);
       border-radius: 8px;
-      overflow: hidden;
+      overflow: visible;
       background: var(--surface);
       display: flex;
       flex-direction: column;
@@ -310,6 +353,10 @@
     .yarn-swatch-banner {
       height: 84px;
       border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+      border-top-left-radius: 7px;
+      border-top-right-radius: 7px;
+      position: relative;
+      overflow: hidden;
     }
 
     .yarn-card-body {
@@ -318,6 +365,149 @@
       flex-direction: column;
       gap: 6px;
       flex: 1;
+    }
+
+    .yarn-card-menu-wrap {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 5;
+    }
+
+    .yarn-card-kebab {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      background: rgba(255, 255, 255, 0.92);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .yarn-card-dropdown {
+      position: absolute;
+      top: 34px;
+      right: 0;
+      min-width: 205px;
+      background: #fff;
+      border: 1px solid #d9d9d9;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 20;
+    }
+
+    .yarn-card-dropdown[hidden] {
+      display: none;
+    }
+
+    .yarn-card-dropdown button,
+    .yarn-card-dropdown a {
+      text-align: left;
+      padding: 7px 10px;
+      border: 0;
+      background: transparent;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #222;
+      text-decoration: none;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .yarn-card-dropdown button:hover:not(:disabled),
+    .yarn-card-dropdown a:hover {
+      background: #f3f4f6;
+    }
+
+    .yarn-card-dropdown button:disabled {
+      color: #999;
+      cursor: not-allowed;
+    }
+
+    .yarn-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+    }
+
+    .yarn-pin-btn {
+      border: 1px solid #d1d5db;
+      background: #fff;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .yarn-pin-btn[aria-pressed="true"] {
+      background: #1f2937;
+      color: #fff;
+      border-color: #1f2937;
+    }
+
+    /* Collapsible More Technical Specs */
+    details.tech-specs-card > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      user-select: none;
+    }
+    details.tech-specs-card > summary::-webkit-details-marker {
+      display: none;
+    }
+    details.tech-specs-card > summary::after {
+      content: "▾";
+      font-size: 0.95rem;
+      color: var(--muted);
+      transition: transform 0.18s ease;
+    }
+    details.tech-specs-card[open] > summary::after {
+      transform: rotate(180deg);
+    }
+
+    .tech-specs-body {
+      margin-top: 14px;
+      overflow-x: auto;
+    }
+
+    table.specs-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    table.specs-table th,
+    table.specs-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    table.specs-table th {
+      background: var(--surface-subtle);
+      font-weight: 700;
+      white-space: nowrap;
+      color: var(--text);
+    }
+    table.specs-table tbody tr:last-child td {
+      border-bottom: none;
     }
 
     .share-row {
@@ -402,6 +592,7 @@
       object-fit: cover;
       border-radius: 6px;
       border: 1px solid var(--border);
+      cursor: zoom-in;
     }
 
     .photo-thumb-item figcaption {
@@ -459,6 +650,51 @@
       border: 1px solid var(--border);
     }
 
+    /* Photo lightbox modal */
+    .photo-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 20, 17, 0.84);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .photo-lightbox[hidden] {
+      display: none;
+    }
+    .photo-lightbox-dialog {
+      position: relative;
+      max-width: min(92vw, 960px);
+      max-height: 90vh;
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .photo-lightbox-img {
+      max-width: 100%;
+      max-height: calc(90vh - 96px);
+      object-fit: contain;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+    }
+    .photo-lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .photo-lightbox-caption {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
     .status-msg {
       margin-top: 10px;
       font-size: 0.88rem;
@@ -492,6 +728,10 @@
         <span class="hint">Click a swatch to highlight its card · Drag or touch-hold to reorder</span>
 
         <div class="toolbar-controls">
+          <button type="button" id="filter-pinned-toggle" class="toggle-btn" aria-pressed="false">
+            📌 Pinned Yarns Only (<span id="pinned-count">0</span>)
+          </button>
+
           <button type="button" id="reverseOrderBtn" disabled title="Flip the left-to-right swatch and card order">
             Reverse Order
           </button>
@@ -501,8 +741,13 @@
             <span>Value (Grayscale)</span>
           </label>
 
-          <select id="cvdSelect" class="toolbar-select" aria-label="Colorblindness simulator">
-            <option value="none">Normal Vision</option>
+          <select id="cvdSelect" class="toolbar-select" aria-label="Lighting and colorblindness simulator">
+            <option value="none">Normal Lighting</option>
+            <option value="dim">Dim Lighting</option>
+            <option value="bright">Bright Lighting</option>
+            <option value="warm">Warm Lighting</option>
+            <option value="cool">Cool Lighting</option>
+            <option disabled>──────────</option>
             <option value="protanopia">Protanopia (No Red)</option>
             <option value="deuteranopia">Deuteranopia (No Green)</option>
             <option value="tritanopia">Tritanopia (No Blue)</option>
@@ -517,6 +762,30 @@
       <div id="compareCardsContainer" class="compare-grid">
         <p class="muted">Loading selected yarns...</p>
       </div>
+    </section>
+
+    <details class="card tech-specs-card" id="moreTechSpecsDetails">
+      <summary>
+        <span>More Technical Specs</span>
+        <span class="muted" id="techSpecsSummaryLabel" style="font-weight: 400;">Price, hooks, needles, yardage &amp; CIELAB</span>
+      </summary>
+      <div class="tech-specs-body" id="techSpecsBody">
+        <p class="muted" style="margin: 0;">Select yarns to view technical specifications.</p>
+      </div>
+    </details>
+
+    <section class="card" id="adminBulkEditSection" aria-label="Admin Bulk Edit" style="display: none;">
+      <div class="card-header">
+        <h2 class="card-title">Admin Bulk Edit (Selected Yarns)</h2>
+        <span class="muted">Updates the parent yarn line for all selected colorways. Leave a field blank to keep it unchanged.</span>
+      </div>
+      <div class="share-row">
+        <input type="text" id="bulkBrandInput" placeholder="New Brand (optional)" style="flex: 1 1 180px;" />
+        <input type="number" id="bulkWeightInput" min="0" max="7" placeholder="Weight # 0–7 (optional)" style="flex: 1 1 150px;" />
+        <input type="number" id="bulkMsrpInput" min="0" step="0.01" placeholder="Price / MSRP (optional)" style="flex: 1 1 150px;" />
+        <button type="button" class="btn-primary" id="bulkApplyBtn">Apply to Selected</button>
+      </div>
+      <div id="bulkEditStatus" class="status-msg"></div>
     </section>
 
     <section class="card" id="compareShareSection" aria-label="Share or Publish Palette">
@@ -590,14 +859,27 @@
     </defs>
   </svg>
 
+  <!-- Photo Lightbox Modal -->
+  <div id="photoLightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-label="Project photo preview" hidden>
+    <div class="photo-lightbox-dialog">
+      <div class="photo-lightbox-bar">
+        <p id="photoLightboxCaption" class="photo-lightbox-caption"></p>
+        <button type="button" class="btn-sm" id="photoLightboxClose" aria-label="Close photo preview">Close ✕</button>
+      </div>
+      <img id="photoLightboxImg" class="photo-lightbox-img" src="" alt="" />
+    </div>
+  </div>
+
   <script>
     const COMPARE_STORAGE_KEY = "yarnapi_compare_ids";
+    const PINNED_STORAGE_KEY = "yarnapi_pinned_yarns_v1";
     const FALLBACK_CURATED_TAGS = [
       "coastal", "autumn", "spring", "summer", "winter",
       "pastel", "jewel", "earth", "monochrome", "retro", "boho"
     ];
 
     let selectedIds = [];
+    let pinnedOnlyFilter = false;
     let isMember = false;
     let isAdmin = false;
     let loadedTagGroups = [];
@@ -609,6 +891,11 @@
     const reverseOrderBtn = document.getElementById("reverseOrderBtn");
     const grayscaleToggle = document.getElementById("grayscaleToggle");
     const cvdSelect = document.getElementById("cvdSelect");
+
+    const lightboxEl = document.getElementById("photoLightbox");
+    const lightboxImg = document.getElementById("photoLightboxImg");
+    const lightboxCaption = document.getElementById("photoLightboxCaption");
+    const lightboxClose = document.getElementById("photoLightboxClose");
 
     function escapeHtml(str) {
       return String(str ?? "")
@@ -623,35 +910,80 @@
       reverseOrderBtn.disabled = selectedIds.length < 2;
     }
 
-    // 1. Apply Grayscale & Colorblindness Filters
+    // Lightbox controls
+    function openPhotoLightbox(url, caption) {
+      if (!lightboxEl || !lightboxImg || !url) return;
+      lightboxImg.src = url;
+      lightboxImg.alt = caption || "Project photo";
+      if (lightboxCaption) {
+        lightboxCaption.textContent = caption || "Project photo";
+      }
+      lightboxEl.hidden = false;
+      lightboxClose?.focus();
+    }
+
+    function closePhotoLightbox() {
+      if (!lightboxEl) return;
+      lightboxEl.hidden = true;
+      if (lightboxImg) {
+        lightboxImg.src = "";
+        lightboxImg.alt = "";
+      }
+    }
+
+    lightboxClose?.addEventListener("click", closePhotoLightbox);
+    lightboxEl?.addEventListener("click", (e) => {
+      if (e.target === lightboxEl) closePhotoLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && lightboxEl && !lightboxEl.hidden) {
+        closePhotoLightbox();
+      }
+    });
+
+    // 1. Apply Grayscale, Lighting & Colorblindness Filters
+    const CVD_MODES = new Set(["protanopia", "deuteranopia", "tritanopia"]);
+
     function updateFilters() {
       const targets = [strip, cardsGrid];
-      const cvd = cvdSelect.value;
+      const mode = cvdSelect.value;
+      const filterClasses = [
+        "filter-grayscale",
+        "filter-dim",
+        "filter-bright",
+        "filter-warm",
+        "filter-cool",
+        "filter-protanopia",
+        "filter-deuteranopia",
+        "filter-tritanopia",
+      ];
 
       targets.forEach((el) => {
         if (!el) return;
-        el.classList.remove(
-          "filter-grayscale",
-          "filter-protanopia",
-          "filter-deuteranopia",
-          "filter-tritanopia"
-        );
+        el.classList.remove(...filterClasses);
 
         if (grayscaleToggle.checked) {
           el.classList.add("filter-grayscale");
-        } else if (cvd !== "none") {
-          el.classList.add(`filter-${cvd}`);
+          if (mode === "dim" || mode === "bright") {
+            el.classList.add(`filter-${mode}`);
+          }
+        } else if (mode && mode !== "none") {
+          el.classList.add(`filter-${mode}`);
         }
       });
     }
 
     grayscaleToggle.addEventListener("change", () => {
-      if (grayscaleToggle.checked) cvdSelect.value = "none";
+      if (grayscaleToggle.checked && CVD_MODES.has(cvdSelect.value)) {
+        cvdSelect.value = "none";
+      }
       updateFilters();
     });
 
     cvdSelect.addEventListener("change", () => {
-      if (cvdSelect.value !== "none") grayscaleToggle.checked = false;
+      if (CVD_MODES.has(cvdSelect.value)) {
+        grayscaleToggle.checked = false;
+      }
       updateFilters();
     });
 
@@ -673,7 +1005,6 @@
         highlightTimeoutId = null;
       }
 
-      // Force reflow so re-clicking the same swatch restarts the highlight cleanly
       void card.offsetWidth;
       card.classList.add("highlighted");
 
@@ -728,7 +1059,6 @@
       syncOrderFromStrip();
     }
 
-    // Desktop mouse / HTML5 drag-and-drop
     strip.addEventListener("dragstart", (e) => {
       const swatch = e.target.closest(".swatch");
       if (!swatch) return;
@@ -746,7 +1076,6 @@
       finishDrag();
     });
 
-    // Mobile touch drag-and-drop
     strip.addEventListener("touchstart", (e) => {
       if (activeTouchId !== null) return;
       const touch = e.changedTouches[0];
@@ -763,9 +1092,7 @@
       const touch = Array.from(e.changedTouches).find((t) => t.identifier === activeTouchId);
       if (!touch) return;
 
-      // Prevent browser scrolling while dragging a swatch
       e.preventDefault();
-
       const hitEl = document.elementFromPoint(touch.clientX, touch.clientY);
       moveDragToClientX(touch.clientX, hitEl);
     }, { passive: false });
@@ -870,18 +1197,55 @@
       return {
         id: Number(item.id),
         brand_color_name: item.brand_color_name || item.color_name || item.name || `Colorway #${item.id}`,
+        brand_color_code: item.brand_color_code || "",
+        color_family: item.color_family || null,
         hex_color: item.hex_color || item.hex || "",
+        lab: item.lab || null,
         sku: item.sku || "",
+        store_url: item.store_url || item.product_url || null,
         yarn_line: item.yarn_line || {
           brand: item.brand || "",
           product_name: item.product_name || item.yarn_line_name || "",
           weight_number: item.weight_number || item.weight || null,
           weight_name: item.weight_name || "",
+          msrp: item.msrp ?? null,
+          currency: item.currency || null,
+          us_crochet_hook: item.us_crochet_hook || null,
+          uk_crochet_hook: item.uk_crochet_hook || null,
+          us_knitting_needle: item.us_knitting_needle || null,
+          uk_knitting_needle: item.uk_knitting_needle || null,
+          care_instructions: item.care_instructions || null,
+          net_weight_amount: item.net_weight_amount ?? null,
+          net_weight_unit: item.net_weight_unit || null,
+          yards_length: item.yards_length ?? null,
+          meters_length: item.meters_length ?? null,
         },
       };
     }
 
     async function fetchColorwayDetails(ids) {
+      try {
+        const cmpRes = await fetch(`/yarns/compare?ids=${encodeURIComponent(ids.join(","))}`);
+        if (cmpRes.ok) {
+          const cmpData = await cmpRes.json();
+          const pool = Array.isArray(cmpData)
+            ? cmpData
+            : (cmpData.items || cmpData.results || cmpData.colorways || []);
+          const byId = new Map();
+          for (const raw of pool) {
+            const norm = normalizeColorway(raw);
+            if (norm && Number.isFinite(norm.id) && ids.includes(norm.id)) {
+              byId.set(norm.id, norm);
+            }
+          }
+          if (byId.size === ids.length) {
+            return ids.map((id) => byId.get(id)).filter(Boolean);
+          }
+        }
+      } catch {
+        // Fall through
+      }
+
       try {
         const searchRes = await fetch(`/yarns/search?ids=${encodeURIComponent(ids.join(","))}&include_hidden=true`);
         if (searchRes.ok) {
@@ -976,6 +1340,281 @@
       }).join("");
     }
 
+    function formatLab(lab) {
+      if (!lab || lab.l == null || lab.a == null || lab.b == null) return "—";
+      return `L* ${Number(lab.l).toFixed(1)}, a* ${Number(lab.a).toFixed(1)}, b* ${Number(lab.b).toFixed(1)}`;
+    }
+
+    function formatPutup(line) {
+      const parts = [];
+      if (line.net_weight_amount != null) {
+        parts.push(`${line.net_weight_amount} ${line.net_weight_unit || "g"}`.trim());
+      }
+      if (line.yards_length != null || line.meters_length != null) {
+        const len = [
+          line.yards_length != null ? `${line.yards_length} yds` : null,
+          line.meters_length != null ? `${line.meters_length} m` : null,
+        ].filter(Boolean).join(" / ");
+        parts.push(len);
+      }
+      return parts.length ? parts.join(" · ") : "—";
+    }
+
+    function renderTechnicalSpecs(yarns) {
+      const bodyEl = document.getElementById("techSpecsBody");
+      const summaryEl = document.getElementById("techSpecsSummaryLabel");
+      if (!bodyEl) return;
+
+      if (!yarns.length) {
+        if (summaryEl) summaryEl.textContent = "Price, hooks, needles, yardage & CIELAB";
+        bodyEl.innerHTML = `<p class="muted" style="margin: 0;">No yarns to display.</p>`;
+        return;
+      }
+
+      if (summaryEl) summaryEl.textContent = `${yarns.length} yarn${yarns.length === 1 ? "" : "s"}`;
+
+      const rows = [
+        {
+          label: "Colorway / Shade",
+          cells: yarns.map((cw) => `${escapeHtml(cw.brand_color_name)}${cw.brand_color_code ? ` <span class="muted">(${escapeHtml(cw.brand_color_code)})</span>` : ""}`),
+        },
+        {
+          label: "Price / MSRP",
+          cells: yarns.map((cw) => {
+            const l = cw.yarn_line || {};
+            if (l.msrp == null || l.msrp === "") return `<span class="muted">—</span>`;
+            const code = l.currency || "$";
+            const amount = Number(l.msrp).toFixed(2);
+            return escapeHtml(`${code} ${amount}`);
+          }),
+        },
+        {
+          label: "Color Family",
+          cells: yarns.map((cw) => escapeHtml(cw.color_family || "—")),
+        },
+        {
+          label: "Hex / CIELAB",
+          cells: yarns.map((cw) => `<code>${escapeHtml(cw.hex_color || "—")}</code><br><span class="muted">${escapeHtml(formatLab(cw.lab))}</span>`),
+        },
+        {
+          label: "Weight",
+          cells: yarns.map((cw) => {
+            const l = cw.yarn_line || {};
+            return escapeHtml(l.weight_number ? `${l.weight_number} — ${l.weight_name || ""}` : (l.weight_name || "—"));
+          }),
+        },
+        {
+          label: "Put-up (Wt / Len)",
+          cells: yarns.map((cw) => escapeHtml(formatPutup(cw.yarn_line || {}))),
+        },
+        {
+          label: "Crochet Hook (US / UK)",
+          cells: yarns.map((cw) => {
+            const l = cw.yarn_line || {};
+            const pair = [l.us_crochet_hook, l.uk_crochet_hook].filter(Boolean).join(" / ");
+            return escapeHtml(pair || "—");
+          }),
+        },
+        {
+          label: "Knit Needle (US / UK)",
+          cells: yarns.map((cw) => {
+            const l = cw.yarn_line || {};
+            const pair = [l.us_knitting_needle, l.uk_knitting_needle].filter(Boolean).join(" / ");
+            return escapeHtml(pair || "—");
+          }),
+        },
+        {
+          label: "Care",
+          cells: yarns.map((cw) => escapeHtml(cw.yarn_line?.care_instructions || "—")),
+        },
+      ];
+
+      bodyEl.innerHTML = `
+        <table class="specs-table">
+          <thead>
+            <tr>
+              <th>Spec</th>
+              ${yarns.map((cw) => `<th>${escapeHtml(cw.yarn_line?.brand || "")} ${escapeHtml(cw.yarn_line?.product_name || `#${cw.id}`)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r) => `
+              <tr>
+                <th>${r.label}</th>
+                ${r.cells.map((c) => `<td>${c}</td>`).join("")}
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // 4. Pinned Yarns State & Card Controls ("..." menu + Pin button)
+    function loadPinnedYarns() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(PINNED_STORAGE_KEY) || "[]");
+        return Array.isArray(raw) ? raw : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function savePinnedYarns(list) {
+      localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(list));
+      const countEl = document.getElementById("pinned-count");
+      if (countEl) countEl.textContent = String(list.length);
+    }
+
+    function isYarnPinned(yarnId) {
+      return loadPinnedYarns().some((y) => Number(y.id) === Number(yarnId));
+    }
+
+    function togglePinYarn(item) {
+      const list = loadPinnedYarns();
+      const idx = list.findIndex((y) => Number(y.id) === Number(item.id));
+      if (idx >= 0) {
+        list.splice(idx, 1);
+      } else {
+        list.push({
+          id: item.id,
+          sku: item.sku || null,
+          brand: item.yarn_line?.brand || item.brand || null,
+          product_name: item.yarn_line?.product_name || item.product_name || null,
+          color_name: item.brand_color_name || item.color_name || null,
+          hex: item.hex_color || item.hex || null,
+        });
+      }
+      savePinnedYarns(list);
+    }
+
+    function getSafeHttpsUrl(rawUrl) {
+      if (!rawUrl || typeof rawUrl !== "string") return null;
+      try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === "https:" ? parsed.toString() : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function attachCardControls(cardEl, item, onRerender) {
+      const hex = item.hex_color || item.hex || null;
+      const brand = item.yarn_line?.brand || item.brand || "";
+      const productName = item.yarn_line?.product_name || item.product_name || "";
+      const colorName = item.brand_color_name || item.color_name || "";
+      const storeUrl = getSafeHttpsUrl(item.store_url || item.product_url);
+
+      // Top-right "..." menu
+      const menuWrap = document.createElement("div");
+      menuWrap.className = "yarn-card-menu-wrap";
+
+      const kebab = document.createElement("button");
+      kebab.type = "button";
+      kebab.className = "yarn-card-kebab";
+      kebab.textContent = "⋯";
+      kebab.setAttribute("aria-label", "More yarn actions");
+      kebab.setAttribute("aria-expanded", "false");
+
+      const dropdown = document.createElement("div");
+      dropdown.className = "yarn-card-dropdown";
+      dropdown.hidden = true;
+
+      // 1) Copy Hex Code
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.textContent = hex ? `Copy Hex (${hex})` : "Copy Hex (Members)";
+      copyBtn.disabled = !hex;
+      copyBtn.addEventListener("click", async () => {
+        if (!hex) return;
+        await navigator.clipboard.writeText(hex);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => {
+          copyBtn.textContent = `Copy Hex (${hex})`;
+          dropdown.hidden = true;
+          kebab.setAttribute("aria-expanded", "false");
+        }, 900);
+      });
+      dropdown.appendChild(copyBtn);
+
+      // 2) Find Palettes with this Yarn
+      const palettesLink = document.createElement("a");
+      palettesLink.href = `/palettes?q=${encodeURIComponent(colorName || item.sku || "")}`;
+      palettesLink.textContent = "Find Palettes with this Yarn";
+      dropdown.appendChild(palettesLink);
+
+      // 3) Find Similar
+      const similarLink = document.createElement("a");
+      const simParams = new URLSearchParams();
+      if (hex) simParams.set("hex", hex);
+      if (item.yarn_line?.weight_number != null) {
+        simParams.set("weight", String(item.yarn_line.weight_number));
+      }
+      similarLink.href = `/?${simParams.toString()}`;
+      similarLink.textContent = "Find Similar";
+      dropdown.appendChild(similarLink);
+
+      // 4) External Store Link (only if safe https URL exists)
+      if (storeUrl) {
+        const extLink = document.createElement("a");
+        extLink.href = storeUrl;
+        extLink.target = "_blank";
+        extLink.rel = "noopener noreferrer";
+        extLink.textContent = "External Store Link ↗";
+        dropdown.appendChild(extLink);
+      }
+
+      kebab.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const willOpen = dropdown.hidden;
+        document.querySelectorAll(".yarn-card-dropdown").forEach((el) => {
+          el.hidden = true;
+        });
+        document.querySelectorAll(".yarn-card-kebab").forEach((el) => {
+          el.setAttribute("aria-expanded", "false");
+        });
+        dropdown.hidden = !willOpen;
+        kebab.setAttribute("aria-expanded", String(willOpen));
+      });
+
+      menuWrap.appendChild(kebab);
+      menuWrap.appendChild(dropdown);
+      cardEl.appendChild(menuWrap);
+
+      // Bottom Pin button
+      const footer = cardEl.querySelector(".yarn-card-footer") || cardEl;
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      const pinned = isYarnPinned(item.id);
+      pinBtn.className = "yarn-pin-btn";
+      pinBtn.setAttribute("aria-pressed", String(pinned));
+      pinBtn.textContent = pinned ? "📌 Pinned" : "Pin";
+      pinBtn.title = pinned ? `Unpin ${brand} ${productName}` : `Pin ${brand} ${productName}`;
+      pinBtn.addEventListener("click", () => {
+        togglePinYarn(item);
+        onRerender();
+      });
+      footer.appendChild(pinBtn);
+    }
+
+    document.addEventListener("click", () => {
+      document.querySelectorAll(".yarn-card-dropdown").forEach((el) => {
+        el.hidden = true;
+      });
+      document.querySelectorAll(".yarn-card-kebab").forEach((el) => {
+        el.setAttribute("aria-expanded", "false");
+      });
+    });
+
+    const filterPinnedBtn = document.getElementById("filter-pinned-toggle");
+    if (filterPinnedBtn) {
+      savePinnedYarns(loadPinnedYarns());
+      filterPinnedBtn.addEventListener("click", () => {
+        pinnedOnlyFilter = !pinnedOnlyFilter;
+        filterPinnedBtn.setAttribute("aria-pressed", String(pinnedOnlyFilter));
+        renderComparison();
+      });
+    }
+
     async function renderComparison() {
       const label = document.getElementById("compareCountLabel");
       label.textContent = `${selectedIds.length} yarn${selectedIds.length === 1 ? "" : "s"}`;
@@ -983,6 +1622,7 @@
 
       if (!selectedIds.length) {
         renderSwatchStrip([]);
+        renderTechnicalSpecs([]);
         cardsGrid.innerHTML = `<p class="muted">No yarns selected yet. Go back to <a href="/">Search</a> to select colorways to compare and share.</p>`;
         return;
       }
@@ -992,6 +1632,7 @@
 
       if (!yarns.length) {
         renderSwatchStrip([]);
+        renderTechnicalSpecs([]);
         cardsGrid.innerHTML = `
           <div class="muted">
             Could not load details for IDs <code>${escapeHtml(selectedIds.join(", "))}</code>.
@@ -1001,12 +1642,24 @@
         return;
       }
 
-      renderSwatchStrip(yarns);
+      const visibleYarns = pinnedOnlyFilter
+        ? yarns.filter((cw) => isYarnPinned(cw.id))
+        : yarns;
 
-      cardsGrid.innerHTML = yarns.map((cw) => {
+      renderSwatchStrip(visibleYarns);
+      renderTechnicalSpecs(visibleYarns);
+
+      if (!visibleYarns.length && pinnedOnlyFilter) {
+        cardsGrid.innerHTML = `<p class="muted">No pinned yarns in your current selection. Toggle off <strong>Pinned Yarns Only</strong> to see all selected yarns.</p>`;
+        updateFilters();
+        return;
+      }
+
+      cardsGrid.innerHTML = visibleYarns.map((cw) => {
         const hex = cw.hex_color || "#e5e7eb";
         const line = cw.yarn_line || {};
         const weightText = line.weight_number ? `Wt ${line.weight_number} (${line.weight_name || ""})` : (line.weight_name || "—");
+        const priceText = line.msrp != null ? `${line.currency || "$"} ${Number(line.msrp).toFixed(2)}` : "";
         return `
           <article class="yarn-card" data-id="${escapeHtml(cw.id)}">
             <div class="yarn-swatch-banner" style="background:${escapeHtml(hex)};"></div>
@@ -1014,14 +1667,21 @@
               <div style="font-weight:700;">${escapeHtml(cw.brand_color_name)}</div>
               <div class="muted">${escapeHtml(line.brand || "")} — ${escapeHtml(line.product_name || "")}</div>
               <div class="muted">${escapeHtml(weightText)} · <code>${escapeHtml(hex)}</code></div>
-              <div class="muted">SKU: ${escapeHtml(cw.sku || "—")}</div>
-              <div style="margin-top:auto;padding-top:6px;">
+              <div class="muted">SKU: ${escapeHtml(cw.sku || "—")}${priceText ? ` · ${escapeHtml(priceText)}` : ""}</div>
+              <div class="yarn-card-footer">
                 <button type="button" class="btn-sm" onclick="removeCompareId(${cw.id})">Remove</button>
               </div>
             </div>
           </article>
         `;
       }).join("");
+
+      visibleYarns.forEach((cw) => {
+        const cardEl = cardsGrid.querySelector(`.yarn-card[data-id="${CSS.escape(String(cw.id))}"]`);
+        if (cardEl) {
+          attachCardControls(cardEl, cw, renderComparison);
+        }
+      });
 
       updateFilters();
     }
@@ -1128,6 +1788,7 @@
       const headerGalleryLink = document.getElementById("headerGalleryLink");
       const publishCb = document.getElementById("comparePublishGalleryCb");
       const tagPicker = document.getElementById("compareTagPicker");
+      const bulkSection = document.getElementById("adminBulkEditSection");
 
       try {
         const res = await fetch("/api/auth/tier");
@@ -1156,6 +1817,8 @@
       galleryOption.style.display = canGallery ? "block" : "none";
       galleryNavLink.style.display = canGallery ? "inline-flex" : "none";
       headerGalleryLink.style.display = canGallery ? "inline-flex" : "none";
+      if (bulkSection) bulkSection.style.display = isAdmin ? "block" : "none";
+
       if (canGallery) {
         await loadCuratedTags();
       } else {
@@ -1164,6 +1827,49 @@
         selectedCuratedTags.clear();
       }
     }
+
+    document.getElementById("bulkApplyBtn").addEventListener("click", async () => {
+      const statusEl = document.getElementById("bulkEditStatus");
+      statusEl.className = "status-msg";
+
+      if (!selectedIds.length) {
+        statusEl.classList.add("error");
+        statusEl.textContent = "No yarns selected.";
+        return;
+      }
+
+      const body = { colorway_ids: selectedIds };
+      const brandVal = document.getElementById("bulkBrandInput").value.trim();
+      const weightVal = document.getElementById("bulkWeightInput").value.trim();
+      const msrpVal = document.getElementById("bulkMsrpInput").value.trim();
+
+      if (brandVal) body.brand = brandVal;
+      if (weightVal !== "") body.weight_number = Number(weightVal);
+      if (msrpVal !== "") body.msrp = Number(msrpVal);
+
+      if (body.brand === undefined && body.weight_number === undefined && body.msrp === undefined) {
+        statusEl.classList.add("error");
+        statusEl.textContent = "Enter at least one field (brand, weight, or price) to update.";
+        return;
+      }
+
+      statusEl.textContent = "Updating...";
+      const res = await fetch("/api/admin/yarns/bulk-edit", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        statusEl.classList.add("error");
+        statusEl.textContent = data.detail || "Bulk edit failed.";
+        return;
+      }
+
+      statusEl.classList.add("ok");
+      statusEl.textContent = `Updated ${data.updated_line_count} yarn line(s).`;
+      await renderComparison();
+    });
 
     document.getElementById("compareTagSearchInput").addEventListener("input", (e) => {
       tagSearchQuery = e.target.value || "";
@@ -1285,6 +1991,13 @@
             </figure>
           `).join("")
         : `<span class="muted" style="font-size: 0.82rem;">No project photos yet.</span>`;
+
+      stripEl.onclick = (e) => {
+        const img = e.target.closest(".photo-thumb-item img");
+        if (!img) return;
+        const caption = img.closest(".photo-thumb-item")?.querySelector("figcaption")?.textContent || img.alt || "";
+        openPhotoLightbox(img.getAttribute("src"), caption);
+      };
 
       if (member || admin) {
         formEl.style.display = "flex";

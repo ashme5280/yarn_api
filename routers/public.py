@@ -18,6 +18,7 @@ from deps import (
     delta_e_76,
     get_db,
     get_user_tier,
+    is_actual_admin_request,
     is_admin_request,
     require_member,
 )
@@ -45,6 +46,15 @@ OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 HEX_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 
 
+class PinnedYarnRef(BaseModel):
+    id: int | None = None
+    sku: str | None = Field(default=None, max_length=64)
+    brand: str | None = Field(default=None, max_length=120)
+    product_name: str | None = Field(default=None, max_length=160)
+    color_name: str | None = Field(default=None, max_length=120)
+    hex: str | None = Field(default=None, max_length=16)
+
+
 class AIPaletteRequest(BaseModel):
     theme: str = Field(..., min_length=2, max_length=300, description="Theme, mood, or project description")
     count: int = Field(default=5, ge=2, le=8, description="Number of colors in the palette")
@@ -52,6 +62,18 @@ class AIPaletteRequest(BaseModel):
     weight: str | None = None
     fiber: str | None = None
     include_hidden: bool = False
+    pinned_yarns: list[PinnedYarnRef] = Field(default_factory=list, max_length=8)
+
+
+class AdminViewAsRequest(BaseModel):
+    view_as: str | None = None  # "free", "member", or None to return to Admin
+
+
+class BulkEditYarnsRequest(BaseModel):
+    colorway_ids: list[int] = Field(..., min_length=1, max_length=200)
+    brand: str | None = None
+    weight_number: int | None = None
+    msrp: float | None = Field(default=None, ge=0)
 
 
 def _normalize_hex(raw: str | None) -> str | None:
@@ -120,19 +142,6 @@ def public_search_page():
 @router.get("/compare", response_class=HTMLResponse)
 def compare_colors_page():
     return FileResponse(COMPARE_HTML_PATH)
-
-
-@router.get("/api/auth/tier")
-def current_user_tier(
-    request: Request,
-    x_admin_token: str | None = Header(default=None),
-):
-    tier = get_user_tier(request, x_admin_token)
-    return {
-        "tier": tier,
-        "is_member": tier in ("member", "admin"),
-        "is_admin": tier == "admin",
-    }
 
 
 @router.get("/yarns/compare")
@@ -262,10 +271,6 @@ def compare_yarns(
     return {"items": items, "matrix": matrix}
 
 
-class AdminViewAsRequest(BaseModel):
-    view_as: str | None = None  # "free", "member", or None to return to Admin
-
-
 @router.get("/api/auth/tier")
 def current_user_tier(
     request: Request,
@@ -312,6 +317,74 @@ def set_admin_view_as(
         "is_admin": effective_tier == "admin",
         "is_actual_admin": True,
         "view_as": view_as,
+    }
+
+
+@router.patch("/api/admin/yarns/bulk-edit")
+def bulk_edit_yarns(
+    payload: BulkEditYarnsRequest,
+    request: Request,
+    x_admin_token: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    if not is_admin_request(request, x_admin_token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin authentication required",
+        )
+
+    if payload.brand is None and payload.weight_number is None and payload.msrp is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide at least one field to update (brand, weight_number, or msrp).",
+        )
+
+    line_ids = list(
+        db.scalars(
+            select(YarnColorway.yarn_line_id)
+            .where(YarnColorway.id.in_(payload.colorway_ids))
+            .distinct()
+        ).all()
+    )
+    if not line_ids:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No matching yarn lines found for the selected colorways.",
+        )
+
+    brand_obj = None
+    if payload.brand is not None and payload.brand.strip():
+        brand_name = payload.brand.strip()
+        brand_obj = db.scalar(select(Brand).where(Brand.name == brand_name))
+        if not brand_obj:
+            brand_obj = Brand(name=brand_name)
+            db.add(brand_obj)
+            db.flush()
+
+    weight_obj = None
+    if payload.weight_number is not None:
+        weight_obj = db.scalar(
+            select(YarnWeight).where(YarnWeight.weight_number == payload.weight_number)
+        )
+        if not weight_obj:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Yarn weight #{payload.weight_number} not found.",
+            )
+
+    lines = db.scalars(select(YarnLine).where(YarnLine.id.in_(line_ids))).all()
+    for line in lines:
+        if brand_obj is not None:
+            line.brand_id = brand_obj.id
+        if weight_obj is not None:
+            line.yarn_weight_id = weight_obj.id
+        if payload.msrp is not None:
+            line.msrp = payload.msrp
+
+    db.commit()
+    return {
+        "updated_line_count": len(lines),
+        "updated_line_ids": [l.id for l in lines],
     }
 
 
@@ -411,9 +484,31 @@ async def generate_ai_yarn_palette(
         "Otherwise set \"is_valid_theme\": true, \"rejection_reason\": \"\", \"palette_summary\": string, and \"colors\": "
         "an array of objects with \"role\", \"suggested_name\", \"target_hex\" (#RRGGBB), and a 1-sentence \"rationale\"."
     )
+
+    pinned_block = ""
+    if payload.pinned_yarns:
+        lines = []
+        for y in payload.pinned_yarns[:8]:
+            parts = [
+                f"{y.brand or ''} {y.product_name or ''}".strip(),
+                y.color_name or "",
+                f"({y.hex})" if y.hex else "",
+                f"[SKU: {y.sku}]" if y.sku else "",
+            ]
+            line = " - ".join(p for p in parts if p)
+            if line:
+                lines.append(f"  * {line}")
+        if lines:
+            pinned_block = (
+                "\n\nUser's pinned yarns/brands (incorporate or prefer matching these "
+                "brands/shades when they fit the requested mood and weight, while still "
+                "returning valid catalog matches):\n" + "\n".join(lines)
+            )
+
     user_prompt = (
         f"<theme_input>{payload.theme.strip()}</theme_input>\n"
         f"Number of colors: {payload.count}"
+        f"{pinned_block}"
     )
 
     max_output_tokens = max(600, min(1600, 200 * payload.count + 400))

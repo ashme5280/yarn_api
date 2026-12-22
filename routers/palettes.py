@@ -31,7 +31,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, func, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, func, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from deps import get_db, get_user_tier, require_member
@@ -210,6 +210,8 @@ class SharedPalettePhoto(Base):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pending", index=True
     )  # "pending" | "approved" | "rejected"
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_cover: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     submitted_by_email: Mapped[str] = mapped_column(String(255), nullable=False)
     submitted_by_display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     reviewed_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -219,6 +221,13 @@ class SharedPalettePhoto(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+
+PHOTO_ORDER_BY = (
+    SharedPalettePhoto.is_cover.desc(),
+    SharedPalettePhoto.position.asc(),
+    SharedPalettePhoto.id.asc(),
+)
 
 
 class PaletteModerationLog(Base):
@@ -257,6 +266,11 @@ class PaletteAuditLogResponse(BaseModel):
     share_slug: str
     count: int
     entries: list[ModerationLogEntry]
+
+
+class ReorderPalettePhotosRequest(BaseModel):
+    photo_ids: list[int] = Field(..., min_length=1)
+    reason: str | None = Field(default=None, max_length=280)
 
 
 def seed_curated_palette_tags(db: Session) -> None:
@@ -369,6 +383,29 @@ def _delete_uploaded_photo_file(image_url: str | None) -> None:
         target.unlink(missing_ok=True)
 
 
+def _promote_next_cover_if_needed(db: Session, palette_id: int) -> None:
+    """Ensures an approved cover photo exists if any approved photos remain."""
+    has_cover = db.scalar(
+        select(SharedPalettePhoto.id).where(
+            SharedPalettePhoto.palette_id == palette_id,
+            SharedPalettePhoto.status == "approved",
+            SharedPalettePhoto.is_cover.is_(True),
+        )
+    )
+    if has_cover is not None:
+        return
+    next_photo = db.scalar(
+        select(SharedPalettePhoto)
+        .where(
+            SharedPalettePhoto.palette_id == palette_id,
+            SharedPalettePhoto.status == "approved",
+        )
+        .order_by(SharedPalettePhoto.position.asc(), SharedPalettePhoto.id.asc())
+    )
+    if next_photo is not None:
+        next_photo.is_cover = True
+
+
 def _serialize_photo(photo: SharedPalettePhoto, can_delete: bool = False) -> dict:
     return {
         "id": photo.id,
@@ -376,6 +413,8 @@ def _serialize_photo(photo: SharedPalettePhoto, can_delete: bool = False) -> dic
         "url": photo.image_url,
         "caption": photo.caption,
         "status": photo.status,
+        "position": int(getattr(photo, "position", 0) or 0),
+        "is_cover": bool(getattr(photo, "is_cover", False)),
         "submitted_by_display_name": photo.submitted_by_display_name or "Member",
         "can_delete": can_delete,
         "created_at": photo.created_at.isoformat() if photo.created_at else None,
@@ -504,7 +543,7 @@ def _serialize_palettes(
     photo_rows = db.scalars(
         select(SharedPalettePhoto)
         .where(SharedPalettePhoto.palette_id.in_(palette_ids))
-        .order_by(SharedPalettePhoto.created_at.desc(), SharedPalettePhoto.id.desc())
+        .order_by(*PHOTO_ORDER_BY)
     ).all()
 
     norm_viewer = (viewer_email or "").strip().lower()
@@ -637,6 +676,123 @@ def admin_moderate_palette(
     return _serialize_palettes(
         db, [palette], viewer_email=actor, viewer_is_admin=True
     )[0]
+
+
+@router.post("/api/admin/palette-photos/{photo_id}/set-cover")
+def admin_set_cover_photo(
+    photo_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Admin-only: marks an approved photo as the profile/cover photo and moves it to position 0."""
+    _require_admin_tier(tier)
+    photo = db.scalar(select(SharedPalettePhoto).where(SharedPalettePhoto.id == photo_id))
+    if not photo:
+        raise HTTPException(status_code=404, detail="Project photo not found")
+    if photo.status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only approved photos can be set as the cover photo.",
+        )
+
+    actor = _actor_identifier(request, tier)
+    prev_cover_id = db.scalar(
+        select(SharedPalettePhoto.id).where(
+            SharedPalettePhoto.palette_id == photo.palette_id,
+            SharedPalettePhoto.is_cover.is_(True),
+            SharedPalettePhoto.id != photo.id,
+        )
+    )
+
+    db.execute(
+        update(SharedPalettePhoto)
+        .where(SharedPalettePhoto.palette_id == photo.palette_id)
+        .values(is_cover=False)
+    )
+    photo.is_cover = True
+
+    siblings = db.scalars(
+        select(SharedPalettePhoto)
+        .where(
+            SharedPalettePhoto.palette_id == photo.palette_id,
+            SharedPalettePhoto.status == "approved",
+            SharedPalettePhoto.id != photo.id,
+        )
+        .order_by(SharedPalettePhoto.position.asc(), SharedPalettePhoto.id.asc())
+    ).all()
+    photo.position = 0
+    for idx, sib in enumerate(siblings, start=1):
+        sib.position = idx
+
+    db.add(
+        PaletteModerationLog(
+            palette_id=photo.palette_id,
+            actor_email=actor,
+            changes_json={"cover_photo_id": {"from": prev_cover_id, "to": photo.id}},
+            reason="Set profile/cover photo",
+        )
+    )
+    db.commit()
+    db.refresh(photo)
+    return {"photo": _serialize_photo(photo, can_delete=True)}
+
+
+@router.patch("/api/admin/palettes/{palette_id}/photos/reorder")
+def admin_reorder_palette_photos(
+    palette_id: int,
+    payload: ReorderPalettePhotosRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Admin-only: reorders approved photos on a palette and aligns is_cover with index 0."""
+    _require_admin_tier(tier)
+    actor = _actor_identifier(request, tier)
+
+    approved = db.scalars(
+        select(SharedPalettePhoto)
+        .where(
+            SharedPalettePhoto.palette_id == palette_id,
+            SharedPalettePhoto.status == "approved",
+        )
+        .order_by(*PHOTO_ORDER_BY)
+    ).all()
+    if not approved:
+        raise HTTPException(status_code=404, detail="No approved photos for palette")
+
+    before_ids = [p.id for p in approved]
+    by_id = {p.id: p for p in approved}
+    unknown = [pid for pid in payload.photo_ids if pid not in by_id]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Invalid photo IDs: {unknown}")
+
+    seen: set[int] = set()
+    ordered: list[SharedPalettePhoto] = []
+    for pid in payload.photo_ids:
+        if pid not in seen:
+            seen.add(pid)
+            ordered.append(by_id[pid])
+    for p in approved:
+        if p.id not in seen:
+            ordered.append(p)
+
+    for idx, p in enumerate(ordered):
+        p.position = idx
+        p.is_cover = idx == 0
+
+    after_ids = [p.id for p in ordered]
+    if after_ids != before_ids:
+        db.add(
+            PaletteModerationLog(
+                palette_id=palette_id,
+                actor_email=actor,
+                changes_json={"photo_order": {"from": before_ids, "to": after_ids}},
+                reason=(payload.reason or "").strip() or "Reordered palette photos",
+            )
+        )
+    db.commit()
+    return {"palette_id": palette_id, "photo_ids": after_ids, "cover_photo_id": after_ids[0]}
 
 
 @router.get(
@@ -1193,7 +1349,7 @@ def list_palette_photos(
     if not (is_admin and include_pending):
         stmt = stmt.where(SharedPalettePhoto.status == "approved")
 
-    stmt = stmt.order_by(SharedPalettePhoto.created_at.desc(), SharedPalettePhoto.id.desc())
+    stmt = stmt.order_by(*PHOTO_ORDER_BY)
     photos = db.scalars(stmt).all()
 
     my_photos = []
@@ -1280,11 +1436,38 @@ async def upload_palette_photo(
             detail="R2 storage is not configured.",
         )
 
+    next_pos = 0
+    make_cover = False
+    if is_admin:
+        existing_approved_ids = db.scalars(
+            select(SharedPalettePhoto.id).where(
+                SharedPalettePhoto.palette_id == palette_id,
+                SharedPalettePhoto.status == "approved",
+            )
+        ).all()
+        max_pos = db.scalar(
+            select(func.max(SharedPalettePhoto.position)).where(
+                SharedPalettePhoto.palette_id == palette_id,
+                SharedPalettePhoto.status == "approved",
+            )
+        )
+        next_pos = 0 if max_pos is None else int(max_pos) + 1
+        has_cover = db.scalar(
+            select(SharedPalettePhoto.id).where(
+                SharedPalettePhoto.palette_id == palette_id,
+                SharedPalettePhoto.status == "approved",
+                SharedPalettePhoto.is_cover.is_(True),
+            )
+        )
+        make_cover = not existing_approved_ids or has_cover is None
+
     photo = SharedPalettePhoto(
         palette_id=palette_id,
         image_url=image_url,
         caption=clean_caption,
         status="approved" if is_admin else "pending",
+        position=next_pos,
+        is_cover=make_cover,
         submitted_by_email=actor,
         submitted_by_display_name=actor.split("@")[0],
         reviewed_by_email=actor if is_admin else None,
@@ -1318,6 +1501,17 @@ def approve_palette_photo(
     photo.status = "approved"
     photo.reviewed_by_email = actor
     photo.reviewed_at = datetime.now(timezone.utc)
+
+    max_pos = db.scalar(
+        select(func.max(SharedPalettePhoto.position)).where(
+            SharedPalettePhoto.palette_id == photo.palette_id,
+            SharedPalettePhoto.status == "approved",
+            SharedPalettePhoto.id != photo.id,
+        )
+    )
+    photo.position = 0 if max_pos is None else int(max_pos) + 1
+    _promote_next_cover_if_needed(db, photo.palette_id)
+
     db.commit()
     db.refresh(photo)
     return {"photo": _serialize_photo(photo, can_delete=True)}
@@ -1338,8 +1532,10 @@ def reject_palette_photo(
 
     actor = _actor_identifier(request, tier)
     photo.status = "rejected"
+    photo.is_cover = False
     photo.reviewed_by_email = actor
     photo.reviewed_at = datetime.now(timezone.utc)
+    _promote_next_cover_if_needed(db, photo.palette_id)
     db.commit()
     db.refresh(photo)
     return {"photo": _serialize_photo(photo, can_delete=True)}
@@ -1368,7 +1564,10 @@ def delete_palette_photo(
             detail="You can only delete project photos that you uploaded.",
         )
 
+    palette_id = photo.palette_id
     _delete_uploaded_photo_file(photo.image_url)
     db.delete(photo)
+    db.flush()
+    _promote_next_cover_if_needed(db, palette_id)
     db.commit()
     return {"deleted": True, "id": photo_id}
