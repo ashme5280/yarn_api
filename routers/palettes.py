@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from uuid import uuid4
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import (
     APIRouter,
@@ -88,12 +89,20 @@ def _r2_enabled() -> bool:
 def _r2_client():
     if not (R2_ACCOUNT_ID and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME):
         return None
+    account_id = R2_ACCOUNT_ID.strip().removeprefix("https://").split(".", 1)[0]
     return boto3.client(
         "s3",
-        endpoint_url=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
-        aws_access_key_id=R2_ACCESS_KEY_ID,
-        aws_secret_access_key=R2_SECRET_ACCESS_KEY,
+        endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
+        aws_access_key_id=R2_ACCESS_KEY_ID.strip(),
+        aws_secret_access_key=R2_SECRET_ACCESS_KEY.strip(),
         region_name="auto",
+        config=Config(
+            signature_version="s3v4",
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+            connect_timeout=10,
+            read_timeout=30,
+        ),
     )
 
 
@@ -130,9 +139,11 @@ def _upload_photo_to_r2(key: str, content: bytes, content_type: str) -> str:
             ContentType=content_type,
         )
     except (BotoCoreError, ClientError) as exc:
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
+        logger.exception("R2 put_object failed (%s) bucket=%s key=%s", code, R2_BUCKET_NAME, key)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Failed to upload photo to R2.",
+            detail=f"Failed to upload photo to R2 ({code}).",
         ) from exc
 
     return _public_url_for_key(key)
