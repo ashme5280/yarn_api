@@ -32,6 +32,8 @@ class SharedPalette(Base):
     creator_email = Column(String(255), nullable=False, index=True)
     creator_display_name = Column(String(140), nullable=True)
     is_public_gallery = Column(Boolean, default=False, nullable=False, index=True)
+    is_hidden = Column(Boolean, default=False, nullable=False, index=True)
+    is_anonymous = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 

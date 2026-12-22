@@ -1435,6 +1435,15 @@
               <input type="checkbox" id="aiPublishGalleryCb" />
               <span>Make visible in Member &amp; Admin Community Gallery</span>
             </label>
+            <div id="aiAnonymousWrap" style="display: none; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface);">
+              <label style="display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer;">
+                <input type="checkbox" id="aiAnonymousCb" />
+                <span>Post as anonymous</span>
+              </label>
+              <div id="aiAnonymousHint" class="muted" style="font-size: 0.8rem; margin-top: 2px;">
+                Your username will be visible on the community gallery card unless you check "Post as anonymous".
+              </div>
+            </div>
             <div id="aiTagPicker" style="display: none; margin-top: 8px;">
               <div style="font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-bottom: 6px;">
                 Select curated tags:
@@ -1460,16 +1469,33 @@
 
       const selectedTags = new Set();
       const publishCb = document.getElementById("aiPublishGalleryCb");
+      const anonWrap = document.getElementById("aiAnonymousWrap");
+      const anonCb = document.getElementById("aiAnonymousCb");
+      const anonHint = document.getElementById("aiAnonymousHint");
       const tagPicker = document.getElementById("aiTagPicker");
       const chipsWrap = document.getElementById("aiTagChips");
       const createBtn = document.getElementById("aiCreateShareLinkBtn");
       const resultEl = document.getElementById("aiShareResult");
 
+      const syncAnonHint = () => {
+        if (!anonHint) return;
+        anonHint.textContent = anonCb?.checked
+          ? 'Posted anonymously — the "Shared by" line will be hidden on the card.'
+          : 'Your username will be visible on the community gallery card unless you check "Post as anonymous".';
+      };
+
+      anonCb?.addEventListener("change", syncAnonHint);
+
       publishCb?.addEventListener("change", async () => {
         if (!publishCb.checked) {
           tagPicker.style.display = "none";
+          if (anonWrap) anonWrap.style.display = "none";
+          if (anonCb) anonCb.checked = false;
+          syncAnonHint();
           return;
         }
+        if (anonWrap) anonWrap.style.display = "block";
+        syncAnonHint();
         tagPicker.style.display = "block";
         const tags = await ensureCuratedTags();
         chipsWrap.innerHTML = tags
@@ -1498,6 +1524,7 @@
         const title = (document.getElementById("aiShareTitle")?.value || "").trim() || "AI Yarn Palette";
         const description = (document.getElementById("aiShareDesc")?.value || "").trim() || null;
         const isPublicGallery = Boolean(publishCb?.checked);
+        const isAnonymous = Boolean(isPublicGallery && anonCb?.checked);
 
         resultEl.className = "status-msg";
         if (!latestAiItems.length) {
@@ -1514,6 +1541,7 @@
             description,
             items: latestAiItems,
             is_public_gallery: isPublicGallery,
+            is_anonymous: isAnonymous,
             tags: isPublicGallery ? Array.from(selectedTags) : [],
           }),
         });
@@ -1545,6 +1573,10 @@
       if (!canGallery && publishCb) {
         publishCb.checked = false;
         if (tagPicker) tagPicker.style.display = "none";
+        const anonWrap = document.getElementById("aiAnonymousWrap");
+        const anonCb = document.getElementById("aiAnonymousCb");
+        if (anonWrap) anonWrap.style.display = "none";
+        if (anonCb) anonCb.checked = false;
       }
     };
 

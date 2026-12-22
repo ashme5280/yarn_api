@@ -5,14 +5,17 @@ import hashlib
 import hmac
 import io
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
 import time
 from typing import Any, Literal
+from urllib.parse import urlparse
 from uuid import uuid4
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import (
     APIRouter,
     Depends,
@@ -27,7 +30,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func, select
+from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from deps import get_db, get_user_tier, require_member
@@ -46,6 +49,7 @@ from models.palettes import (
 )
 from palette_and_color_tags import PALETTE_VIBE_TAGS, SINGULAR_COLOR_TAGS
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 ALLOWED_REACTIONS = {"heart", "crochet_hook"}
@@ -58,10 +62,11 @@ MAX_PHOTO_BYTES = 5 * 1024 * 1024  # 5 MB
 BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "palette_photos"
 
-R2_BUCKET = os.environ.get("R2_BUCKET", "")
-R2_ENDPOINT_URL = os.environ.get("R2_ENDPOINT_URL", "")
+R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "").strip()
+R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "").strip()
+R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY", "").strip()
+R2_BUCKET_NAME = os.environ.get("R2_BUCKET_NAME", "").strip()
 R2_PUBLIC_BASE_URL = os.environ.get("R2_PUBLIC_BASE_URL", "").rstrip("/")
-AWS_REGION = os.environ.get("R2_REGION", "auto")
 
 CURATED_PALETTE_TAGS = list(dict.fromkeys([*PALETTE_VIBE_TAGS, *SINGULAR_COLOR_TAGS]))
 
@@ -72,51 +77,87 @@ PATTERN_GEN_BASE_URL = os.environ.get("PATTERN_GEN_URL", "https://patterns.ashme
 
 def _r2_enabled() -> bool:
     return bool(
-        R2_BUCKET
+        R2_ACCOUNT_ID
+        and R2_ACCESS_KEY_ID
+        and R2_SECRET_ACCESS_KEY
+        and R2_BUCKET_NAME
         and R2_PUBLIC_BASE_URL
-        and os.environ.get("R2_ACCESS_KEY_ID")
-        and os.environ.get("R2_SECRET_ACCESS_KEY")
     )
 
 
-def _s3_client():
+def _r2_client():
+    if not (R2_ACCOUNT_ID and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME):
+        return None
     return boto3.client(
         "s3",
-        endpoint_url=R2_ENDPOINT_URL or None,
-        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-        region_name=AWS_REGION,
+        endpoint_url=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
+        aws_access_key_id=R2_ACCESS_KEY_ID,
+        aws_secret_access_key=R2_SECRET_ACCESS_KEY,
+        region_name="auto",
     )
 
 
 def _public_url_for_key(key: str) -> str:
-    return f"{R2_PUBLIC_BASE_URL}/{key.lstrip('/')}"
+    clean_key = key.lstrip("/")
+    if R2_PUBLIC_BASE_URL:
+        return f"{R2_PUBLIC_BASE_URL}/{clean_key}"
+    return f"https://{R2_BUCKET_NAME}.{R2_ACCOUNT_ID}.r2.dev/{clean_key}"
 
 
 def _key_from_url(image_url: str | None) -> str | None:
-    if not image_url or not R2_PUBLIC_BASE_URL:
+    if not image_url:
         return None
-    prefix = f"{R2_PUBLIC_BASE_URL}/"
-    if image_url.startswith(prefix):
-        return image_url[len(prefix) :]
+    if R2_PUBLIC_BASE_URL and image_url.startswith(f"{R2_PUBLIC_BASE_URL}/"):
+        return image_url[len(R2_PUBLIC_BASE_URL) + 1 :]
+    parsed = urlparse(image_url)
+    if parsed.netloc.endswith(".r2.dev") and parsed.path.startswith("/"):
+        return parsed.path.lstrip("/")
     return None
+
+
+def _upload_photo_to_r2(key: str, content: bytes, content_type: str) -> str:
+    client = _r2_client()
+    if client is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="R2 storage is not configured.",
+        )
+    try:
+        client.put_object(
+            Bucket=R2_BUCKET_NAME,
+            Key=key,
+            Body=content,
+            ContentType=content_type,
+        )
+    except (BotoCoreError, ClientError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to upload photo to R2.",
+        ) from exc
+
+    return _public_url_for_key(key)
 
 
 def _promote_r2_photo_if_pending(image_url: str | None) -> str | None:
     if not _r2_enabled():
         return image_url
-    old_key = _key_from_url(image_url)
-    if not old_key or not old_key.startswith("pending/"):
+    key = _key_from_url(image_url)
+    if not key or not key.startswith("pending/"):
         return image_url
-    new_key = "approved/" + old_key.removeprefix("pending/")
-    client = _s3_client()
-    client.copy_object(
-        Bucket=R2_BUCKET,
-        CopySource={"Bucket": R2_BUCKET, "Key": old_key},
-        Key=new_key,
-    )
-    client.delete_object(Bucket=R2_BUCKET, Key=old_key)
-    return _public_url_for_key(new_key)
+    approved_key = "approved/" + key[len("pending/") :]
+    client = _r2_client()
+    if client is None:
+        return image_url
+    try:
+        client.copy_object(
+            Bucket=R2_BUCKET_NAME,
+            CopySource={"Bucket": R2_BUCKET_NAME, "Key": key},
+            Key=approved_key,
+        )
+        client.delete_object(Bucket=R2_BUCKET_NAME, Key=key)
+    except (BotoCoreError, ClientError):
+        return image_url
+    return _public_url_for_key(approved_key)
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -162,6 +203,28 @@ class SharedPalettePhoto(Base):
     submitted_by_display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     reviewed_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class PaletteModerationLog(Base):
+    """Persistent audit trail for admin moderation edits on shared palettes."""
+
+    __tablename__ = "palette_moderation_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    palette_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("shared_palettes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    actor_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    changes_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -261,12 +324,14 @@ def _compute_can_delete(
 
 
 def _delete_uploaded_photo_file(image_url: str | None) -> None:
-    """Safely removes a stored photo file from R2/S3 or UPLOAD_DIR."""
+    """Safely removes a stored photo file from R2 or UPLOAD_DIR."""
     if not image_url:
         return
     r2_key = _key_from_url(image_url)
     if r2_key and _r2_enabled():
-        _s3_client().delete_object(Bucket=R2_BUCKET, Key=r2_key)
+        client = _r2_client()
+        if client is not None:
+            client.delete_object(Bucket=R2_BUCKET_NAME, Key=r2_key)
         return
     filename = Path(image_url).name
     if not filename:
@@ -301,6 +366,7 @@ class CreateSharedPaletteRequest(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     items: list[PaletteSlotInput] = Field(..., min_length=1, max_length=12)
     is_public_gallery: bool = False
+    is_anonymous: bool = False
     tags: list[str] = Field(default_factory=list)
 
 
@@ -439,13 +505,17 @@ def _serialize_palettes(
 
     result = []
     for p in palettes:
+        is_anon = bool(getattr(p, "is_anonymous", False))
+        is_hidden = bool(getattr(p, "is_hidden", False))
         payload = {
             "id": p.id,
             "share_slug": p.share_slug,
             "share_url": f"/palette/{p.share_slug}",
             "title": p.title,
             "description": p.description,
-            "creator_display_name": p.creator_display_name or "Knotty Club Member",
+            "is_anonymous": is_anon,
+            "is_hidden": is_hidden,
+            "creator_display_name": None if is_anon else (p.creator_display_name or "Knotty Club Member"),
             "is_public_gallery": p.is_public_gallery,
             "created_at": p.created_at.isoformat() if p.created_at else None,
             "items": items_by_palette[p.id],
@@ -457,8 +527,135 @@ def _serialize_palettes(
         }
         if viewer_is_admin:
             payload["pending_photos"] = pending_by_palette[p.id]
+            payload["creator_email"] = p.creator_email
         result.append(payload)
     return result
+
+
+class AdminPaletteModerationRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=140)
+    is_hidden: bool | None = None
+    is_anonymous: bool | None = None
+
+
+@router.patch("/api/admin/palettes/{palette_id}")
+def admin_moderate_palette(
+    palette_id: int,
+    payload: AdminPaletteModerationRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Admin-only: update palette title, hide/unhide from gallery, or redact Shared by name."""
+    _require_admin_tier(tier)
+
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    actor = _actor_identifier(request, tier)
+    changes: dict[str, dict[str, Any]] = {}
+
+    if payload.title is not None:
+        cleaned = payload.title.strip()
+        if not cleaned:
+            raise HTTPException(status_code=422, detail="Title cannot be blank.")
+        if cleaned != palette.title:
+            changes["title"] = {"from": palette.title, "to": cleaned}
+            palette.title = cleaned
+
+    if payload.is_hidden is not None:
+        next_hidden = bool(payload.is_hidden)
+        if next_hidden != bool(palette.is_hidden):
+            changes["is_hidden"] = {"from": bool(palette.is_hidden), "to": next_hidden}
+            palette.is_hidden = next_hidden
+
+    if payload.is_anonymous is not None:
+        next_anon = bool(payload.is_anonymous)
+        if next_anon != bool(palette.is_anonymous):
+            changes["is_anonymous"] = {"from": bool(palette.is_anonymous), "to": next_anon}
+            palette.is_anonymous = next_anon
+        if next_anon:
+            palette.creator_display_name = None
+        elif not palette.creator_display_name and palette.creator_email:
+            palette.creator_display_name = palette.creator_email.split("@")[0]
+
+    if changes:
+        db.add(
+            PaletteModerationLog(
+                palette_id=palette.id,
+                actor_email=actor,
+                changes_json=changes,
+            )
+        )
+
+    db.commit()
+    db.refresh(palette)
+
+    if changes:
+        logger.info(
+            "admin_palette_moderation %s",
+            json.dumps(
+                {
+                    "actor": actor,
+                    "palette_id": palette.id,
+                    "share_slug": palette.share_slug,
+                    "changes": changes,
+                    "ip": request.client.host if request.client else None,
+                },
+                sort_keys=True,
+            ),
+        )
+
+    return _serialize_palettes(
+        db, [palette], viewer_email=actor, viewer_is_admin=True
+    )[0]
+
+
+@router.get(
+    "/api/admin/palettes/{palette_id}/audit-log",
+    response_model=PaletteAuditLogResponse,
+)
+def admin_get_palette_audit_log(
+    palette_id: int,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    tier: str = Depends(require_member),
+):
+    """Admin-only: returns moderation history for a shared palette."""
+    _require_admin_tier(tier)
+
+    palette = db.scalar(select(SharedPalette).where(SharedPalette.id == palette_id))
+    if not palette:
+        raise HTTPException(status_code=404, detail="Palette not found")
+
+    rows = db.scalars(
+        select(PaletteModerationLog)
+        .where(PaletteModerationLog.palette_id == palette_id)
+        .order_by(PaletteModerationLog.created_at.desc(), PaletteModerationLog.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+
+    entries = [
+        ModerationLogEntry(
+            id=row.id,
+            palette_id=row.palette_id,
+            actor_email=row.actor_email,
+            changes=row.changes_json or {},
+            reason=row.reason,
+            created_at=row.created_at.isoformat() if row.created_at else None,
+        )
+        for row in rows
+    ]
+
+    return PaletteAuditLogResponse(
+        palette_id=palette.id,
+        share_slug=palette.share_slug,
+        count=len(entries),
+        entries=entries,
+    )
 
 
 def _load_palette_export_rows(db: Session, palette_id: int) -> tuple[SharedPalette, list[ExportSlot]]:
@@ -501,12 +698,16 @@ def member_palettes_gallery_page(_: str = Depends(require_member)):
 
 
 @router.get("/palette/{share_slug}", response_class=HTMLResponse)
-def shared_palette_viewer_page(share_slug: str, db: Session = Depends(get_db)):
+def shared_palette_viewer_page(
+    share_slug: str,
+    db: Session = Depends(get_db),
+    tier: str = Depends(get_user_tier),
+):
     """Renders the shareable palette viewer page for /palette/{share_slug}."""
     palette = db.scalar(
         select(SharedPalette).where(SharedPalette.share_slug == share_slug.strip())
     )
-    if not palette:
+    if not palette or (bool(getattr(palette, "is_hidden", False)) and tier != "admin"):
         raise HTTPException(status_code=404, detail="Shared palette not found")
 
     html_path = Path("static/palette_share.html")
@@ -603,6 +804,7 @@ def create_shared_palette_record(
     seed_curated_palette_tags(db)
 
     publish_public = bool(payload.is_public_gallery and allow_public_gallery)
+    is_anonymous = bool(publish_public and payload.is_anonymous)
     slug = secrets.token_urlsafe(8)
 
     palette = SharedPalette(
@@ -610,8 +812,9 @@ def create_shared_palette_record(
         title=payload.title.strip(),
         description=(payload.description or "").strip() or None,
         creator_email=clean_actor,
-        creator_display_name=clean_actor.split("@")[0],
+        creator_display_name=None if is_anonymous else clean_actor.split("@")[0],
         is_public_gallery=publish_public,
+        is_anonymous=is_anonymous,
     )
     db.add(palette)
     db.flush()
@@ -683,7 +886,7 @@ def get_shared_palette_by_slug(
     palette = db.scalar(
         select(SharedPalette).where(SharedPalette.share_slug == share_slug.strip())
     )
-    if not palette:
+    if not palette or (bool(getattr(palette, "is_hidden", False)) and tier != "admin"):
         raise HTTPException(status_code=404, detail="Shared palette not found")
 
     viewer = _viewer_identifier(request, tier)
@@ -706,6 +909,8 @@ def list_gallery_palettes(
     viewer = _viewer_identifier(request, tier)
     is_admin = tier == "admin"
     stmt = select(SharedPalette).where(SharedPalette.is_public_gallery.is_(True))
+    if not is_admin:
+        stmt = stmt.where(SharedPalette.is_hidden.is_(False))
 
     if pinned_only:
         if not viewer:
@@ -1030,19 +1235,16 @@ async def upload_palette_photo(
     if _r2_enabled():
         prefix = "approved" if is_admin else "pending"
         object_key = f"{prefix}/palette_photos/{uuid4().hex}{ext}"
-        _s3_client().put_object(
-            Bucket=R2_BUCKET,
-            Key=object_key,
-            Body=content,
-            ContentType=content_type,
+        image_url = _upload_photo_to_r2(
+            key=object_key,
+            content=content,
+            content_type=content_type,
         )
-        image_url = _public_url_for_key(object_key)
     else:
-        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        filename = f"{uuid4().hex}{ext}"
-        destination = UPLOAD_DIR / filename
-        destination.write_bytes(content)
-        image_url = f"/static/uploads/palette_photos/{filename}"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="R2 storage is not configured.",
+        )
 
     photo = SharedPalettePhoto(
         palette_id=palette_id,

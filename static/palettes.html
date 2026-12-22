@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Community Palette Gallery — Knotty Club &amp; Admin</title>
+  <title>Community Palette Gallery — YarnAPI</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     :root {
@@ -16,7 +16,12 @@
       --accent: #2c5e4f;
       --accent-hover: #21483c;
       --accent-soft: #e6f0ec;
+      --danger-bg: #fdeaea;
+      --danger-border: #e5a3a3;
       --danger-text: #8f1d1d;
+      --warn-bg: #fdf4e4;
+      --warn-border: #e3bc78;
+      --warn-text: #7a4b00;
       --radius: 10px;
       --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
     }
@@ -27,7 +32,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.5;
     }
 
     header.topbar {
@@ -44,48 +49,46 @@
       z-index: 20;
     }
 
-    .brand-group {
-      display: flex;
+    .brand-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-title { margin: 0; font-size: 1.2rem; font-weight: 700; }
+
+    .tier-badge {
+      display: inline-flex;
       align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .brand-title {
-      margin: 0;
-      font-size: 1.2rem;
-      font-weight: 700;
-    }
-
-    .role-pill {
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 3px 9px;
+      padding: 4px 10px;
       border-radius: 999px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      color: var(--text);
-      text-transform: uppercase;
-    }
-    .role-pill.admin {
-      background: #232946;
-      border-color: #232946;
-      color: #ffffff;
-    }
-    .role-pill.member {
+      font-size: 0.78rem;
+      font-weight: 700;
       background: var(--accent-soft);
-      border-color: #9ec5b8;
       color: var(--accent);
+      border: 1px solid #9ec5b8;
+    }
+    .tier-badge.tier-admin {
+      background: #232946;
+      color: #ffffff;
+      border-color: #232946;
     }
 
-    .header-actions {
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .container {
+      max-width: 1260px;
+      margin: 22px auto;
+      padding: 0 20px;
       display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 18px;
     }
 
-    .btn {
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+
+    button, .btn {
       font-family: inherit;
       font-size: 0.86rem;
       font-weight: 600;
@@ -100,27 +103,15 @@
       gap: 6px;
       text-decoration: none;
     }
-    .btn:hover { background: var(--surface-subtle); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #ffffff;
-    }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-danger {
-      background: #fff5f5;
-      border-color: #e3b2b2;
-      color: var(--danger-text);
-    }
-    .btn-danger:hover {
-      background: #fde5e5;
-    }
-    .btn-sm { padding: 5px 9px; font-size: 0.78rem; }
+    button:hover:not(:disabled), .btn:hover { background: var(--surface-subtle); }
+    button.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.btn-danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
+    button.btn-sm { padding: 4px 9px; font-size: 0.78rem; }
 
     input, select {
       font-family: inherit;
-      font-size: 0.88rem;
+      font-size: 0.9rem;
       padding: 7px 10px;
       border: 1px solid var(--border);
       border-radius: 7px;
@@ -128,395 +119,137 @@
       color: var(--text);
     }
 
-    .container {
-      max-width: 1240px;
-      margin: 20px auto;
-      padding: 0 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
-    .filters-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px 18px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .filters-row {
+    .filters-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
+      margin-bottom: 12px;
     }
 
-    .filter-chips {
+    .tag-chips {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
     }
-
-    .filter-chip {
+    .tag-chip {
       padding: 4px 10px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: var(--surface);
+      background: var(--surface-subtle);
+      color: var(--text);
       font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
     }
-    .filter-chip.active {
+    .tag-chip.active {
       background: var(--accent);
       border-color: var(--accent);
-      color: #ffffff;
-    }
-
-    /* Top-level Admin Moderation Queue */
-    .mod-queue {
-      background: #faf7f2;
-      border-color: #dfd8cd;
-    }
-    .mod-queue[hidden] {
-      display: none;
-    }
-    .mod-queue-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .mod-queue-title {
-      margin: 0;
-      font-size: 1.05rem;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .mod-queue-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 12px;
-    }
-    .mod-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .mod-thumb {
-      width: 100%;
-      height: 150px;
-      object-fit: cover;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-    }
-    .mod-caption {
-      margin: 0;
-      font-size: 0.84rem;
-      color: var(--text);
-    }
-    .mod-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: auto;
-      padding-top: 4px;
+      color: #fff;
     }
 
     .gallery-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 16px;
     }
 
     .palette-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      overflow: hidden;
+      padding: 16px;
       box-shadow: var(--shadow);
       display: flex;
       flex-direction: column;
+      gap: 10px;
+    }
+    .palette-card.is-hidden-card {
+      background: #faf8f3;
+      border-style: dashed;
+      border-color: var(--warn-border);
     }
 
-    .palette-swatches {
+    .touching-strip {
       display: flex;
-      height: 54px;
-      width: 100%;
+      height: 64px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
     }
-
-    .palette-swatch-cell {
-      flex: 1;
-      min-width: 0;
+    .touching-cell {
+      flex: 1 1 0;
       display: flex;
       align-items: flex-end;
       justify-content: center;
       padding: 4px;
-      font-size: 0.7rem;
-      font-weight: 700;
-      color: #ffffff;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-    }
-
-    .palette-body {
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      flex: 1;
-    }
-
-    .palette-title {
-      margin: 0;
-      font-size: 1.05rem;
-      font-weight: 700;
-    }
-
-    .palette-meta {
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-
-    .yarn-rows {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 0.84rem;
-    }
-
-    .yarn-item-row {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .yarn-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      border: 1px solid rgba(0, 0, 0, 0.25);
-      flex-shrink: 0;
-    }
-
-    .palette-tags-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-
-    .tag-pill {
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-
-    .add-tag-row {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-    }
-
-    .add-tag-input {
-      flex: 1;
       min-width: 0;
-      padding: 5px 8px;
-      font-size: 0.82rem;
     }
-
-    /* Project Photos Series */
-    .palette-photos-block {
-      margin-top: 2px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .palette-photos-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .photos-title {
-      font-size: 0.84rem;
+    .touching-cell span {
+      font-size: 0.68rem;
       font-weight: 700;
-    }
-
-    .photos-count {
-      font-size: 0.76rem;
-      color: var(--muted);
-    }
-
-    .photo-series-strip {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-    }
-
-    .photo-thumb-item {
-      margin: 0;
-      flex: 0 0 92px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-
-    .photo-thumb-trigger {
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-
-    .photo-thumb-trigger img {
-      width: 92px;
-      height: 72px;
-      object-fit: cover;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      display: block;
-      transition: transform 0.14s ease, border-color 0.14s ease;
-    }
-
-    .photo-thumb-trigger:hover img,
-    .photo-thumb-trigger:focus-visible img {
-      transform: translateY(-1px);
-      border-color: var(--accent);
-    }
-
-    .photo-thumb-item figcaption {
-      font-size: 0.7rem;
-      color: var(--muted);
+      color: #fff;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 1px 5px;
+      border-radius: 4px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    .photo-delete-btn {
-      padding: 2px 6px;
-      font-size: 0.68rem;
-      align-self: flex-start;
-    }
-
-    .photo-submit-form {
+    .palette-title-row {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .photo-file-input {
-      max-width: 195px;
-      font-size: 0.75rem;
-      padding: 4px;
-    }
-
-    .photo-caption-input {
-      flex: 1 1 130px;
-      padding: 5px 8px;
-      font-size: 0.78rem;
-    }
-
-    .photo-submit-status {
-      font-size: 0.76rem;
-      color: var(--muted);
-    }
-
-    .member-own-photos,
-    .admin-pending-photos {
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 8px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .member-own-label,
-    .pending-label {
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .member-own-photo-row,
-    .pending-photo-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.78rem;
-    }
-
-    .pending-mini-thumb {
-      width: 38px;
-      height: 30px;
-      object-fit: cover;
-      border-radius: 4px;
-      border: 1px solid var(--border);
-    }
-
-    .photo-status-badge {
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      padding: 2px 7px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-    }
-    .photo-status-badge.pending {
-      background: #fff8e6;
-      border-color: #e3c478;
-      color: #7c5800;
-    }
-    .photo-status-badge.rejected {
-      background: #fdeaea;
-      border-color: #e5a3a3;
-      color: var(--danger-text);
-    }
-
-    .palette-actions-footer {
-      margin-top: auto;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
     }
+    .palette-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
 
-    .reaction-group {
-      display: flex;
-      gap: 6px;
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .pill-hidden {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid var(--warn-border);
+    }
+    .pill-anon {
+      background: var(--surface-subtle);
+      color: var(--muted);
+      border: 1px solid var(--border);
     }
 
-    .reaction-btn {
-      padding: 4px 9px;
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .slots-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.86rem;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .card-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+    .card-tag {
+      font-size: 0.74rem;
+      padding: 2px 8px;
       border-radius: 999px;
+      background: var(--surface-subtle);
       border: 1px solid var(--border);
-      background: var(--surface);
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
+      color: var(--muted);
+    }
+
+    .reactions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
     }
     .reaction-btn.active {
       background: var(--accent-soft);
@@ -524,231 +257,125 @@
       color: var(--accent);
     }
 
-    /* Lightbox Modal */
-    .lightbox-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 18, 16, 0.84);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      z-index: 100;
-    }
-    .lightbox-backdrop.open {
+    .admin-palette-controls {
+      margin-top: 4px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
       display: flex;
-    }
-
-    .lightbox-dialog {
-      position: relative;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      max-width: min(94vw, 960px);
-      width: 100%;
-      max-height: 92vh;
-      overflow: auto;
-      padding: 18px 20px 20px;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .lightbox-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .lightbox-title-group {
-      display: flex;
-      align-items: center;
-      gap: 10px;
       flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
     }
-
-    .lightbox-palette-title {
-      margin: 0;
-      font-size: 1.08rem;
-      font-weight: 700;
-    }
-
-    .lightbox-counter {
-      font-size: 0.8rem;
-      font-weight: 700;
+    .admin-meta {
+      width: 100%;
+      font-size: 0.76rem;
       color: var(--muted);
-      background: var(--surface-subtle);
+    }
+
+    .photos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .photo-tile {
       border: 1px solid var(--border);
-      padding: 2px 8px;
-      border-radius: 999px;
-    }
-
-    .lightbox-close-btn {
-      font-size: 1.2rem;
-      line-height: 1;
-      padding: 4px 10px;
-      border-radius: 7px;
-    }
-
-    .lightbox-stage {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-    }
-
-    .lightbox-nav-btn {
-      flex-shrink: 0;
-      width: 38px;
-      height: 38px;
-      padding: 0;
-      justify-content: center;
-      font-size: 1.35rem;
-      line-height: 1;
-      border-radius: 999px;
-    }
-    .lightbox-nav-btn[hidden] {
-      display: none;
-    }
-
-    .lightbox-img-wrap {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .lightbox-img {
-      max-width: 100%;
-      max-height: 65vh;
-      width: auto;
-      height: auto;
-      object-fit: contain;
       border-radius: 6px;
+      overflow: hidden;
+      background: var(--surface-subtle);
+    }
+    .photo-tile img {
+      width: 100%;
+      height: 76px;
+      object-fit: cover;
       display: block;
     }
 
-    .lightbox-caption {
-      margin: 0;
-      font-size: 0.92rem;
+    .status-msg { font-size: 0.88rem; }
+    .status-msg.error { color: var(--danger-text); font-weight: 600; }
+    .status-msg.ok { color: var(--accent); font-weight: 600; }
+
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      max-width: 440px;
+      width: calc(100% - 32px);
+      background: var(--surface);
       color: var(--text);
     }
-    .lightbox-caption.empty {
-      color: var(--muted);
-      font-style: italic;
-    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand-group">
       <h1 class="brand-title">Community Palette Gallery</h1>
-      <span id="roleBadge" class="role-pill">MEMBER</span>
+      <span id="tierBadge" class="tier-badge">Member</span>
     </div>
     <div class="header-actions">
-      <a class="btn" id="compareColorsLink" href="/compare">Compare Colors</a>
-      <a class="btn" href="/">&larr; Back to Yarn Studio</a>
+      <a class="btn" href="/">Back to Yarn Studio</a>
+      <a class="btn" href="/compare">Compare</a>
     </div>
   </header>
 
   <main class="container">
-    <section class="filters-card" aria-label="Gallery Filters">
-      <div class="filters-row">
-        <input type="search" id="gallerySearchInput" placeholder="Search palette titles..." style="flex: 1 1 220px;" />
-        <select id="gallerySortSelect" aria-label="Sort palettes">
+    <section class="card">
+      <div class="filters-bar">
+        <input type="search" id="searchInput" placeholder="Search palette titles..." style="flex: 1 1 220px;" />
+        <select id="sortSelect" aria-label="Sort palettes">
           <option value="newest">Newest</option>
-          <option value="popular">Most Liked</option>
+          <option value="popular">Most Popular</option>
         </select>
-        <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; cursor: pointer;">
-          <input type="checkbox" id="pinnedOnlyCheckbox" />
+        <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; cursor: pointer;">
+          <input type="checkbox" id="pinnedOnlyCb" />
           <span>Pinned only</span>
         </label>
-        <button type="button" class="btn btn-sm" id="clearFiltersBtn">Reset</button>
+        <button type="button" class="btn-primary" id="applyFiltersBtn">Filter</button>
+        <button type="button" id="clearFiltersBtn">Reset</button>
       </div>
-      <div id="curatedFilterChips" class="filter-chips"></div>
-    </section>
-
-    <section id="modQueueSection" class="filters-card mod-queue" hidden aria-label="Pending photo moderation queue">
-      <div class="mod-queue-header">
-        <h2 class="mod-queue-title">Pending Photo Queue <span id="modQueueCount" class="tag-pill">0</span></h2>
-        <button type="button" class="btn btn-sm" id="modQueueRefreshBtn">Refresh</button>
-      </div>
-      <div id="modQueueList" class="mod-queue-grid"></div>
+      <div id="tagChips" class="tag-chips" aria-label="Filter by tag"></div>
+      <div id="galleryStatusMsg" class="status-msg" style="margin-top: 10px;"></div>
     </section>
 
     <section id="galleryGrid" class="gallery-grid" aria-live="polite">
-      <p style="color: var(--muted);">Loading community palettes...</p>
+      <div class="card muted">Loading gallery palettes...</div>
     </section>
   </main>
 
-  <!-- Project Photo Lightbox Modal -->
-  <div
-    id="photoLightboxModal"
-    class="lightbox-backdrop"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="lightboxPaletteTitle"
-  >
-    <div class="lightbox-dialog">
-      <div class="lightbox-header">
-        <div class="lightbox-title-group">
-          <h2 id="lightboxPaletteTitle" class="lightbox-palette-title">Palette Title</h2>
-          <span id="lightboxCounter" class="lightbox-counter" hidden>1 / 1</span>
-        </div>
-        <button type="button" class="btn lightbox-close-btn" id="lightboxCloseBtn" aria-label="Close photo preview">&times;</button>
+  <!-- Admin Edit Title Dialog -->
+  <dialog id="renamePaletteDialog">
+    <h3 style="margin-top: 0;">Edit Palette Title</h3>
+    <form id="renamePaletteForm">
+      <input type="hidden" id="renamePaletteId" />
+      <label for="renamePaletteInput" style="display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px;">
+        Title
+      </label>
+      <input type="text" id="renamePaletteInput" required maxlength="140" style="width: 100%;" />
+      <div id="renamePaletteMsg" class="status-msg" style="margin-top: 8px;"></div>
+      <div class="modal-actions">
+        <button type="button" id="cancelRenamePaletteBtn">Cancel</button>
+        <button type="submit" class="btn-primary">Save Title</button>
       </div>
-      <div class="lightbox-stage">
-        <button
-          type="button"
-          class="btn lightbox-nav-btn"
-          id="lightboxPrevBtn"
-          aria-label="Previous project photo"
-          title="Previous photo (Left Arrow)"
-          hidden
-        >&lsaquo;</button>
-        <div class="lightbox-img-wrap">
-          <img id="lightboxImage" class="lightbox-img" src="" alt="" />
-        </div>
-        <button
-          type="button"
-          class="btn lightbox-nav-btn"
-          id="lightboxNextBtn"
-          aria-label="Next project photo"
-          title="Next photo (Right Arrow)"
-          hidden
-        >&rsaquo;</button>
-      </div>
-      <p id="lightboxPhotoCaption" class="lightbox-caption"></p>
+    </form>
+  </dialog>
+
+  <dialog id="auditLogDialog" style="max-width: 560px; width: calc(100% - 32px);">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+      <h3 id="auditLogTitle" style="margin: 0;">Moderation Audit Log</h3>
+      <button type="button" id="closeAuditLogBtn">Close</button>
     </div>
-  </div>
+    <div id="auditLogMeta" class="muted" style="margin-top: 4px; font-size: 0.84rem;"></div>
+    <div id="auditLogBody" style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto;">
+      Loading...
+    </div>
+  </dialog>
 
   <script>
-    const COMPARE_STORAGE_KEY = "yarnapi_compare_ids";
-    const PROXY_BASE = "";
-    const tierState = { tier: "member", isMember: true, isAdmin: false };
-    const activeFilterTags = new Set();
-
-    const lightboxModal = document.getElementById("photoLightboxModal");
-    const lightboxTitleEl = document.getElementById("lightboxPaletteTitle");
-    const lightboxCounterEl = document.getElementById("lightboxCounter");
-    const lightboxPrevBtn = document.getElementById("lightboxPrevBtn");
-    const lightboxNextBtn = document.getElementById("lightboxNextBtn");
-    const lightboxImageEl = document.getElementById("lightboxImage");
-    const lightboxCaptionEl = document.getElementById("lightboxPhotoCaption");
-    const lightboxCloseBtn = document.getElementById("lightboxCloseBtn");
-
-    const lightboxState = {
-      photos: [],
-      index: 0,
-      paletteTitle: "",
-    };
+    let isAdmin = false;
+    let palettesCache = [];
+    const activeTags = new Set();
 
     function escapeHtml(str) {
       return String(str ?? "")
@@ -757,676 +384,327 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
     }
+    const esc = escapeHtml;
 
-    function renderLightboxPhoto() {
-      const total = lightboxState.photos.length;
-      if (!total) return;
-
-      const idx = ((lightboxState.index % total) + total) % total;
-      lightboxState.index = idx;
-      const photo = lightboxState.photos[idx];
-      const cleanCaption = (photo.caption || "").trim();
-
-      lightboxTitleEl.textContent = lightboxState.paletteTitle || "Project Photo";
-      lightboxImageEl.src = photo.url || "";
-      lightboxImageEl.alt = cleanCaption || `${lightboxState.paletteTitle || "Palette"} project photo`;
-
-      if (cleanCaption) {
-        lightboxCaptionEl.textContent = cleanCaption;
-        lightboxCaptionEl.classList.remove("empty");
-      } else {
-        lightboxCaptionEl.textContent = "No caption provided.";
-        lightboxCaptionEl.classList.add("empty");
-      }
-
-      const hasMultiple = total > 1;
-      lightboxPrevBtn.hidden = !hasMultiple;
-      lightboxNextBtn.hidden = !hasMultiple;
-      lightboxCounterEl.hidden = !hasMultiple;
-      if (hasMultiple) {
-        lightboxCounterEl.textContent = `${idx + 1} / ${total}`;
-      }
-    }
-
-    function stepLightboxPhoto(delta) {
-      if (!lightboxModal.classList.contains("open") || lightboxState.photos.length < 2) return;
-      lightboxState.index += delta;
-      renderLightboxPhoto();
-    }
-
-    function openPhotoLightbox({ photos, startIndex = 0, paletteTitle = "" }) {
-      const list = Array.isArray(photos) ? photos.filter((p) => p && p.url) : [];
-      if (!list.length) return;
-
-      lightboxState.photos = list;
-      lightboxState.index = Math.min(Math.max(Number(startIndex) || 0, 0), list.length - 1);
-      lightboxState.paletteTitle = paletteTitle || "Project Photo";
-
-      renderLightboxPhoto();
-      lightboxModal.classList.add("open");
-      lightboxCloseBtn.focus();
-    }
-
-    function closePhotoLightbox() {
-      lightboxModal.classList.remove("open");
-      lightboxState.photos = [];
-      lightboxState.index = 0;
-      lightboxImageEl.src = "";
-    }
-
-    lightboxPrevBtn.addEventListener("click", () => stepLightboxPhoto(-1));
-    lightboxNextBtn.addEventListener("click", () => stepLightboxPhoto(1));
-    lightboxCloseBtn.addEventListener("click", closePhotoLightbox);
-    lightboxModal.addEventListener("click", (e) => {
-      if (e.target === lightboxModal) closePhotoLightbox();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (!lightboxModal.classList.contains("open")) return;
-      if (e.key === "Escape") {
-        closePhotoLightbox();
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        stepLightboxPhoto(-1);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        stepLightboxPhoto(1);
-      }
-    });
-
-    async function moderatePhoto(photoId, action, proxyBase = PROXY_BASE) {
-      const base = (proxyBase || "").replace(/\/+$/, "");
-      const endpoint =
-        action === "delete"
-          ? `${base}/api/palette-photos/${encodeURIComponent(photoId)}`
-          : `${base}/api/palette-photos/${encodeURIComponent(photoId)}/${action}`;
-      const method = action === "delete" ? "DELETE" : "POST";
-
-      const res = await fetch(endpoint, {
-        method,
-        credentials: "include",
-        headers: { Accept: "application/json" },
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || `Moderation ${action} failed (${res.status})`);
-      }
-    }
-
-    async function deletePhotoById(photoId, onMutate) {
-      if (!photoId) return;
-      const confirmed = window.confirm("Delete this project photo and its uploaded file permanently?");
-      if (!confirmed) return;
-
+    async function refreshTier() {
       try {
-        await moderatePhoto(photoId, "delete", PROXY_BASE);
-        if (typeof onMutate === "function") {
-          await onMutate();
-        }
-      } catch (err) {
-        window.alert(err instanceof Error ? err.message : "Failed to delete photo.");
-      }
-    }
-
-    function renderModerationQueue(palettes, proxyBase = PROXY_BASE, onDone = loadGallery) {
-      const queueEl = document.getElementById("modQueueSection");
-      const listEl = document.getElementById("modQueueList");
-      const countEl = document.getElementById("modQueueCount");
-      if (!queueEl || !listEl) return;
-
-      const pendingEntries = [];
-      for (const p of palettes || []) {
-        for (const photo of p.pending_photos || []) {
-          pendingEntries.push({ palette: p, photo });
-        }
-      }
-
-      if (countEl) countEl.textContent = String(pendingEntries.length);
-      queueEl.hidden = pendingEntries.length === 0;
-      listEl.innerHTML = "";
-
-      for (const { palette, photo } of pendingEntries) {
-        const card = document.createElement("article");
-        card.className = "mod-card";
-
-        const img = document.createElement("img");
-        img.className = "mod-thumb";
-        img.src = photo.url;
-        img.alt = photo.caption || `Pending project photo for ${palette.title}`;
-        img.loading = "lazy";
-        card.appendChild(img);
-
-        const title = document.createElement("strong");
-        title.textContent = palette.title || `Palette #${palette.id}`;
-        card.appendChild(title);
-
-        const meta = document.createElement("div");
-        meta.className = "palette-meta";
-        meta.textContent = `By ${photo.submitted_by_display_name || "Member"}`;
-        card.appendChild(meta);
-
-        const caption = document.createElement("p");
-        caption.className = "mod-caption";
-        caption.textContent = photo.caption || "(No alt text / note provided)";
-        card.appendChild(caption);
-
-        const actions = document.createElement("div");
-        actions.className = "mod-actions";
-
-        const makeBtn = (label, extraClass, action, onClick) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = `btn btn-sm ${extraClass}`.trim();
-          btn.textContent = label;
-          btn.addEventListener("click", async () => {
-            btn.disabled = true;
-            try {
-              await onClick();
-              await onDone();
-            } catch (err) {
-              window.alert(err instanceof Error ? err.message : `Could not ${action} photo.`);
-            } finally {
-              btn.disabled = false;
-            }
-          });
-          return btn;
-        };
-
-        actions.appendChild(makeBtn("Approve", "btn-primary", "approve", () => moderatePhoto(photo.id, "approve", proxyBase)));
-        actions.appendChild(makeBtn("Reject", "", "reject", () => moderatePhoto(photo.id, "reject", proxyBase)));
-        if (photo.can_delete) {
-          actions.appendChild(makeBtn("Delete", "btn-danger", "delete", () => moderatePhoto(photo.id, "delete", proxyBase)));
-        }
-
-        card.appendChild(actions);
-        listEl.appendChild(card);
-      }
-    }
-
-    function createProjectPhotosElement(paletteId) {
-      const block = document.createElement("div");
-      block.className = "palette-photos-block";
-      block.dataset.paletteId = String(paletteId);
-      block.innerHTML = `
-        <div class="palette-photos-header">
-          <span class="photos-title">Project Photos</span>
-          <span class="photos-count">0 approved</span>
-        </div>
-        <div class="photo-series-strip"></div>
-        <form class="photo-submit-form" style="display: none;">
-          <input type="file" accept="image/jpeg,image/png,image/webp" class="photo-file-input" required />
-          <input type="text" placeholder="Project note / alt text..." class="photo-caption-input" />
-          <button type="submit" class="btn btn-sm btn-primary">+ Photo</button>
-          <span class="photo-submit-status"></span>
-        </form>
-        <div class="member-own-photos" style="display: none;"></div>
-        <div class="admin-pending-photos" style="display: none;"></div>
-      `;
-      return block;
-    }
-
-    function renderPhotoSection(
-      cardEl,
-      paletteId,
-      approvedPhotos,
-      pendingPhotos,
-      { isMember, isAdmin, paletteTitle = "", myPhotos = [], onMutate }
-    ) {
-      const stripEl = cardEl.querySelector(".photo-series-strip");
-      const countEl = cardEl.querySelector(".photos-count");
-      const formEl = cardEl.querySelector(".photo-submit-form");
-      const statusEl = cardEl.querySelector(".photo-submit-status");
-      const ownEl = cardEl.querySelector(".member-own-photos");
-      const pendingEl = cardEl.querySelector(".admin-pending-photos");
-
-      const resolvedPaletteTitle =
-        paletteTitle ||
-        cardEl.closest(".palette-card")?.querySelector(".palette-title")?.textContent?.trim() ||
-        "Shared Palette";
-
-      countEl.textContent = `${approvedPhotos.length} approved`;
-
-      stripEl.innerHTML = approvedPhotos.length
-        ? approvedPhotos.map((p, idx) => {
-            const canDelete = Boolean(p.can_delete);
-            return `
-              <figure class="photo-thumb-item" data-photo-id="${escapeHtml(p.id)}">
-                <div
-                  class="photo-thumb-trigger"
-                  tabindex="0"
-                  role="button"
-                  data-photo-idx="${idx}"
-                  title="View full-size photo"
-                >
-                  <img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.caption || "Project photo")}" loading="lazy" />
-                  ${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}
-                </div>
-                ${canDelete && p.id ? `<button type="button" class="btn btn-sm btn-danger photo-delete-btn" data-photo-id="${escapeHtml(p.id)}">Delete</button>` : ""}
-              </figure>
-            `;
-          }).join("")
-        : `<span style="font-size: 0.78rem; color: var(--muted);">No project photos yet.</span>`;
-
-      stripEl.querySelectorAll(".photo-thumb-trigger").forEach((triggerEl) => {
-        const idx = Number(triggerEl.dataset.photoIdx);
-        if (!approvedPhotos[idx]) return;
-        const triggerOpen = () => openPhotoLightbox({
-          photos: approvedPhotos,
-          startIndex: idx,
-          paletteTitle: resolvedPaletteTitle,
-        });
-        triggerEl.addEventListener("click", triggerOpen);
-        triggerEl.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            triggerOpen();
-          }
-        });
-      });
-
-      stripEl.querySelectorAll(".photo-delete-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          await deletePhotoById(btn.dataset.photoId, onMutate);
-        });
-      });
-
-      if (isMember || isAdmin) {
-        formEl.style.display = "flex";
-        formEl.onsubmit = async (e) => {
-          e.preventDefault();
-          const fileInput = formEl.querySelector(".photo-file-input");
-          const captionInput = formEl.querySelector(".photo-caption-input");
-          if (!fileInput.files.length) return;
-
-          const body = new FormData();
-          body.append("file", fileInput.files[0]);
-          if (captionInput.value.trim()) body.append("caption", captionInput.value.trim());
-
-          statusEl.style.color = "var(--muted)";
-          statusEl.textContent = "Uploading...";
-          const res = await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(paletteId)}/photos`, {
-            method: "POST",
-            credentials: "include",
-            body,
-          });
-          const data = await res.json().catch(() => ({}));
-
-          if (!res.ok) {
-            statusEl.style.color = "var(--danger-text)";
-            statusEl.textContent = data.detail || "Upload failed.";
-            return;
-          }
-
-          statusEl.style.color = "var(--accent)";
-          fileInput.value = "";
-          captionInput.value = "";
-          statusEl.textContent = isAdmin
-            ? "Photo published to palette."
-            : "Submitted for admin approval.";
-          if (typeof onMutate === "function") await onMutate();
-        };
-      } else {
-        formEl.style.display = "none";
-      }
-
-      if (myPhotos.length) {
-        ownEl.style.display = "flex";
-        ownEl.innerHTML = `
-          <div class="member-own-label">Your Pending / Rejected Photos (${myPhotos.length})</div>
-          ${myPhotos.map((p) => {
-            const st = (p.status || "pending").toLowerCase() === "rejected" ? "rejected" : "pending";
-            return `
-              <div class="member-own-photo-row" data-photo-id="${escapeHtml(p.id)}">
-                <img src="${escapeHtml(p.url)}" alt="Your project photo" class="pending-mini-thumb" />
-                <span class="photo-status-badge ${st}">${escapeHtml(st)}</span>
-                <span style="flex: 1; color: var(--muted);">${escapeHtml(p.caption || "No caption")}</span>
-                <button type="button" class="btn btn-sm btn-danger delete-own-photo-btn">Delete</button>
-              </div>
-            `;
-          }).join("")}
-        `;
-
-        ownEl.querySelectorAll(".delete-own-photo-btn").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const photoId = btn.closest(".member-own-photo-row")?.dataset.photoId;
-            await deletePhotoById(photoId, onMutate);
-          });
-        });
-      } else {
-        ownEl.style.display = "none";
-        ownEl.innerHTML = "";
-      }
-
-      if (isAdmin && pendingPhotos.length) {
-        pendingEl.style.display = "flex";
-        pendingEl.innerHTML = `
-          <div class="pending-label">Pending Approval (${pendingPhotos.length})</div>
-          ${pendingPhotos.map((p) => `
-            <div class="pending-photo-row" data-photo-id="${escapeHtml(p.id)}">
-              <img src="${escapeHtml(p.url)}" alt="Pending submission" class="pending-mini-thumb" />
-              <span style="flex: 1; color: var(--muted);">${escapeHtml(p.caption || "No caption")}</span>
-              <button type="button" class="btn btn-sm btn-primary approve-photo-btn">Approve</button>
-              <button type="button" class="btn btn-sm reject-photo-btn">Reject</button>
-              ${p.can_delete ? `<button type="button" class="btn btn-sm btn-danger delete-pending-photo-btn">Delete</button>` : ""}
-            </div>
-          `).join("")}
-        `;
-
-        pendingEl.querySelectorAll(".approve-photo-btn").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const photoId = btn.closest(".pending-photo-row").dataset.photoId;
-            await moderatePhoto(photoId, "approve", PROXY_BASE);
-            if (typeof onMutate === "function") await onMutate();
-          });
-        });
-
-        pendingEl.querySelectorAll(".reject-photo-btn").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const photoId = btn.closest(".pending-photo-row").dataset.photoId;
-            await moderatePhoto(photoId, "reject", PROXY_BASE);
-            if (typeof onMutate === "function") await onMutate();
-          });
-        });
-
-        pendingEl.querySelectorAll(".delete-pending-photo-btn").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const photoId = btn.closest(".pending-photo-row").dataset.photoId;
-            await deletePhotoById(photoId, onMutate);
-          });
-        });
-      } else {
-        pendingEl.style.display = "none";
-        pendingEl.innerHTML = "";
-      }
-    }
-
-    async function refreshPalettePhotos(paletteId, { isMember, isAdmin, paletteTitle = "" }) {
-      const block = document.querySelector(
-        `.palette-photos-block[data-palette-id="${CSS.escape(String(paletteId))}"]`
-      );
-      if (!block) return;
-
-      const resolvedTitle =
-        paletteTitle ||
-        block.closest(".palette-card")?.querySelector(".palette-title")?.textContent?.trim() ||
-        "Shared Palette";
-
-      const query = isAdmin ? "?include_pending=true" : "";
-      try {
-        const res = await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(paletteId)}/photos${query}`, {
-          credentials: "include",
-        });
-        if (!res.ok) return;
-
-        const data = await res.json();
-        const photos = Array.isArray(data) ? data : (data.photos || []);
-        const approved = photos.filter((p) => p.status === "approved" || !p.status);
-        const pending = isAdmin ? photos.filter((p) => p.status === "pending") : [];
-        const myPhotos = Array.isArray(data.my_photos) ? data.my_photos : [];
-
-        renderPhotoSection(block, paletteId, approved, pending, {
-          isMember,
-          isAdmin,
-          paletteTitle: resolvedTitle,
-          myPhotos,
-          onMutate: () => loadGallery(),
-        });
-      } catch {
-        // Ignore transient fetch errors
-      }
-    }
-
-    function mountPaletteCard(palettesContainer, palette) {
-      const card = document.createElement("article");
-      card.className = "palette-card";
-      card.dataset.paletteId = String(palette.id);
-
-      const paletteTitle = palette.title || "Untitled Palette";
-      const items = palette.items || [];
-      const swatchesHtml = items.map((item) => `
-        <div class="palette-swatch-cell" style="background: ${escapeHtml(item.hex_color || "#888888")};">
-          ${escapeHtml(item.hex_color || "")}
-        </div>
-      `).join("");
-
-      const yarnRowsHtml = items.map((item) => `
-        <div class="yarn-item-row">
-          <span class="yarn-dot" style="background: ${escapeHtml(item.hex_color || "#888888")};"></span>
-          <span>${escapeHtml(item.brand || "")}${item.brand && item.brand_color_name ? " — " : ""}${escapeHtml(item.brand_color_name || "")}</span>
-        </div>
-      `).join("");
-
-      const tagsHtml = (palette.tags || []).map((t) => {
-        const label = typeof t === "string" ? t : t.name;
-        return `<span class="tag-pill">#${escapeHtml(label)}</span>`;
-      }).join("");
-
-      const viewerRx = new Set(palette.viewer_reactions || []);
-      const rxCounts = palette.reactions || { heart: 0, crochet_hook: 0 };
-
-      card.innerHTML = `
-        <div class="palette-swatches">${swatchesHtml}</div>
-        <div class="palette-body">
-          <div>
-            <h2 class="palette-title">${escapeHtml(paletteTitle)}</h2>
-            <div class="palette-meta">Shared by ${escapeHtml(palette.creator_display_name || "Member")}</div>
-          </div>
-          ${palette.description ? `<div class="palette-meta">${escapeHtml(palette.description)}</div>` : ""}
-          <div class="yarn-rows">${yarnRowsHtml}</div>
-          <div class="palette-tags-list">${tagsHtml}</div>
-
-          <div class="add-tag-row">
-            <input type="text" class="add-tag-input" placeholder="Add a tag (e.g. cozy, scrap-buster)..." />
-            <button type="button" class="btn btn-sm add-tag-btn">+ Tag</button>
-          </div>
-
-          <div class="palette-actions-footer">
-            <div class="reaction-group">
-              <button type="button" class="reaction-btn heart-btn${viewerRx.has("heart") ? " active" : ""}">
-                &hearts; <span>${rxCounts.heart ?? 0}</span>
-              </button>
-              <button type="button" class="reaction-btn pin-btn${viewerRx.has("crochet_hook") ? " active" : ""}">
-                &#128204; <span>${rxCounts.crochet_hook ?? 0}</span>
-              </button>
-            </div>
-            <button type="button" class="btn btn-sm copy-link-btn" data-share-url="${escapeHtml(palette.share_url || "")}">
-              Copy Share Link
-            </button>
-          </div>
-        </div>
-      `;
-
-      const addTagRow = card.querySelector(".add-tag-row");
-      const photosBlock = createProjectPhotosElement(palette.id);
-      addTagRow.insertAdjacentElement("afterend", photosBlock);
-
-      const tagInput = card.querySelector(".add-tag-input");
-      const tagBtn = card.querySelector(".add-tag-btn");
-      tagBtn.addEventListener("click", async () => {
-        const raw = (tagInput.value || "").trim();
-        if (!raw) return;
-        const tags = raw.split(",").map((s) => s.trim()).filter(Boolean);
-        const res = await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(palette.id)}/tags`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tags }),
-        });
-        if (res.ok) {
-          tagInput.value = "";
-          await loadGallery();
-        }
-      });
-
-      card.querySelector(".heart-btn").addEventListener("click", async () => {
-        await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(palette.id)}/react`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reaction_type: "heart" }),
-        });
-        await loadGallery();
-      });
-
-      card.querySelector(".pin-btn").addEventListener("click", async () => {
-        await fetch(`${PROXY_BASE}/api/palettes/${encodeURIComponent(palette.id)}/react`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reaction_type: "crochet_hook" }),
-        });
-        await loadGallery();
-      });
-
-      card.querySelector(".copy-link-btn").addEventListener("click", async (e) => {
-        const sharePath = e.currentTarget.dataset.shareUrl || "";
-        const fullUrl = `${window.location.origin}${sharePath}`;
-        try {
-          await navigator.clipboard.writeText(fullUrl);
-          e.currentTarget.textContent = "Copied!";
-          setTimeout(() => { e.currentTarget.textContent = "Copy Share Link"; }, 1400);
-        } catch {
-          prompt("Copy share link:", fullUrl);
-        }
-      });
-
-      palettesContainer.appendChild(card);
-
-      if (Array.isArray(palette.photos) || Array.isArray(palette.my_photos)) {
-        renderPhotoSection(
-          photosBlock,
-          palette.id,
-          palette.photos || [],
-          palette.pending_photos || [],
-          {
-            ...tierState,
-            paletteTitle,
-            myPhotos: palette.my_photos || [],
-            onMutate: () => loadGallery(),
-          }
-        );
-      }
-      refreshPalettePhotos(palette.id, { ...tierState, paletteTitle });
-    }
-
-    async function syncTier() {
-      const badge = document.getElementById("roleBadge");
-      try {
-        const res = await fetch(`${PROXY_BASE}/api/auth/tier`, { credentials: "include" });
-        if (res.ok) {
-          const info = await res.json();
-          tierState.tier = info.tier || "member";
-          tierState.isMember = Boolean(info.is_member ?? (tierState.tier !== "free"));
-          tierState.isAdmin = Boolean(info.is_admin ?? (tierState.tier === "admin"));
-        }
-      } catch {
-        // Keep defaults
-      }
-
-      badge.classList.remove("admin", "member");
-      if (tierState.isAdmin) {
-        badge.textContent = "ADMIN";
-        badge.classList.add("admin");
-      } else {
-        badge.textContent = "MEMBER";
-        badge.classList.add("member");
-      }
-    }
-
-    async function loadFilterTags() {
-      const chipsEl = document.getElementById("curatedFilterChips");
-      try {
-        const res = await fetch(`${PROXY_BASE}/api/palettes/tags`, { credentials: "include" });
+        const res = await fetch("/api/auth/tier");
         if (!res.ok) return;
         const data = await res.json();
-        const tags = Array.isArray(data.curated) ? data.curated.slice(0, 24) : [];
-        chipsEl.innerHTML = tags.map((t) => {
-          const active = activeFilterTags.has(t) ? " active" : "";
-          return `<button type="button" class="filter-chip${active}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`;
+        isAdmin = Boolean(data.is_admin);
+        const badge = document.getElementById("tierBadge");
+        badge.textContent = isAdmin ? "Admin" : "Member";
+        badge.classList.toggle("tier-admin", isAdmin);
+      } catch {
+        isAdmin = false;
+      }
+    }
+
+    async function loadTags() {
+      const wrap = document.getElementById("tagChips");
+      try {
+        const res = await fetch("/api/palettes/tags");
+        if (!res.ok) return;
+        const data = await res.json();
+        const curated = Array.isArray(data.curated) ? data.curated.slice(0, 24) : [];
+        wrap.innerHTML = curated.map((t) => {
+          const active = activeTags.has(t) ? "active" : "";
+          return `<button type="button" class="tag-chip ${active}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`;
         }).join("");
-
-        chipsEl.querySelectorAll(".filter-chip").forEach((btn) => {
+        wrap.querySelectorAll("[data-tag]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const t = btn.dataset.tag;
-            if (!t) return;
-            if (activeFilterTags.has(t)) activeFilterTags.delete(t);
-            else activeFilterTags.add(t);
+            const tag = btn.getAttribute("data-tag");
+            if (!tag) return;
+            if (activeTags.has(tag)) activeTags.delete(tag);
+            else activeTags.add(tag);
             btn.classList.toggle("active");
             loadGallery();
           });
         });
       } catch {
-        // Ignore
+        // ignore tag load errors
       }
+    }
+
+    function setGalleryStatus(text, kind = "") {
+      const el = document.getElementById("galleryStatusMsg");
+      if (!el) return;
+      el.className = `status-msg ${kind}`.trim();
+      el.textContent = text;
+    }
+
+    async function patchPaletteModeration(paletteId, payload) {
+      const res = await fetch(`/api/admin/palettes/${paletteId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `Moderation failed (HTTP ${res.status}).`);
+      }
+      palettesCache = palettesCache.map((p) => (p.id === paletteId ? data : p));
+      renderGallery(palettesCache);
+      return data;
+    }
+
+    window.adminRenamePalette = function (paletteId) {
+      const palette = palettesCache.find((p) => p.id === paletteId);
+      if (!palette) return;
+      const dialog = document.getElementById("renamePaletteDialog");
+      document.getElementById("renamePaletteId").value = String(paletteId);
+      document.getElementById("renamePaletteInput").value = palette.title || "";
+      document.getElementById("renamePaletteMsg").textContent = "";
+      dialog.showModal();
+    };
+
+    window.adminTogglePaletteHidden = async function (paletteId, nextHidden) {
+      try {
+        setGalleryStatus("Updating palette visibility...");
+        const updated = await patchPaletteModeration(paletteId, { is_hidden: nextHidden });
+        setGalleryStatus(
+          updated.is_hidden
+            ? `Hid "${updated.title}" from the community gallery.`
+            : `Unhid "${updated.title}" in the community gallery.`,
+          "ok"
+        );
+      } catch (err) {
+        setGalleryStatus(err.message, "error");
+      }
+    };
+
+    window.adminTogglePaletteAnon = async function (paletteId, nextAnon) {
+      try {
+        setGalleryStatus('Updating "Shared by" visibility...');
+        const updated = await patchPaletteModeration(paletteId, { is_anonymous: nextAnon });
+        setGalleryStatus(
+          updated.is_anonymous
+            ? `Hid "Shared by" name on "${updated.title}".`
+            : `Restored "Shared by" name on "${updated.title}".`,
+          "ok"
+        );
+      } catch (err) {
+        setGalleryStatus(err.message, "error");
+      }
+    };
+
+    window.toggleReaction = async function (paletteId, reactionType) {
+      const res = await fetch(`/api/palettes/${paletteId}/react`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reaction_type: reactionType }),
+      });
+      if (!res.ok) return;
+      const updated = await res.json();
+      palettesCache = palettesCache.map((p) => (p.id === paletteId ? updated : p));
+      renderGallery(palettesCache);
+    };
+
+    function renderGallery(palettes) {
+      const grid = document.getElementById("galleryGrid");
+      if (!Array.isArray(palettes) || !palettes.length) {
+        grid.innerHTML = `<div class="card muted">No palettes match your current filters.</div>`;
+        return;
+      }
+
+      grid.innerHTML = palettes.map((p) => {
+        const items = Array.isArray(p.items) ? p.items : [];
+        const ids = items.map((i) => i.colorway_id).filter(Boolean);
+        const compareHref = ids.length ? `/compare?ids=${ids.join(",")}` : "/compare";
+        const isHidden = Boolean(p.is_hidden);
+        const isAnon = Boolean(p.is_anonymous);
+        const viewerReactions = Array.isArray(p.viewer_reactions) ? p.viewer_reactions : [];
+        const heartActive = viewerReactions.includes("heart") ? "active" : "";
+        const pinActive = viewerReactions.includes("crochet_hook") ? "active" : "";
+
+        const stripHtml = items.map((i) => {
+          const hex = i.hex_color || "#cbd5e1";
+          return `<div class="touching-cell" style="background:${escapeHtml(hex)};"><span>${escapeHtml(String(hex).toUpperCase())}</span></div>`;
+        }).join("");
+
+        const slotsHtml = items.map((i) => {
+          const role = i.role_label ? `<em>${escapeHtml(i.role_label)}:</em> ` : "";
+          return `<li>${role}<strong>${escapeHtml(i.brand || "")}</strong> — ${escapeHtml(i.brand_color_name || "")}</li>`;
+        }).join("");
+
+        const tagsHtml = (p.tags || []).map((t) => `<span class="card-tag">#${escapeHtml(t.name)}</span>`).join("");
+
+        const photos = Array.isArray(p.photos) ? p.photos : [];
+        const photosHtml = photos.length
+          ? `<div class="photos-grid">${photos.map((ph) => `
+              <div class="photo-tile">
+                <img src="${escapeHtml(ph.url)}" alt="${escapeHtml(ph.caption || p.title)}" loading="lazy" />
+              </div>
+            `).join("")}</div>`
+          : "";
+
+        const sharedByText = isAnon
+          ? (isAdmin ? "Shared by: Anonymous (hidden from members)" : "Shared anonymously")
+          : `Shared by ${escapeHtml(p.creator_display_name || "Knotty Club Member")}`;
+
+        const pillsHtml = isAdmin
+          ? [
+              isHidden ? `<span class="status-pill pill-hidden">Hidden</span>` : "",
+              isAnon ? `<span class="status-pill pill-anon">Shared by Hidden</span>` : "",
+            ].join("")
+          : "";
+
+        const adminControlsHtml = isAdmin
+          ? `
+            <div class="admin-palette-controls">
+              <button type="button" class="btn-sm" onclick="adminRenamePalette(${p.id})">Edit Title</button>
+              <button type="button" class="btn-sm" onclick="adminTogglePaletteHidden(${p.id}, ${!isHidden})">
+                ${isHidden ? "Unhide" : "Hide Palette"}
+              </button>
+              <button type="button" class="btn-sm" onclick="adminTogglePaletteAnon(${p.id}, ${!isAnon})">
+                ${isAnon ? "Restore Shared By" : "Hide Shared By"}
+              </button>
+              <button type="button" class="btn-sm" onclick="openPaletteAuditLog(${p.id}, ${JSON.stringify(p.title || "")})">Audit Log</button>
+              ${p.creator_email ? `<div class="admin-meta">Owner email (admin only): ${escapeHtml(p.creator_email)}</div>` : ""}
+            </div>
+          `
+          : "";
+
+        return `
+          <article class="palette-card ${isHidden && isAdmin ? "is-hidden-card" : ""}">
+            <div class="touching-strip">${stripHtml}</div>
+            <div class="palette-title-row">
+              <h2 class="palette-title">${escapeHtml(p.title || "Untitled Palette")}</h2>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;">${pillsHtml}</div>
+            </div>
+            <div class="muted">${sharedByText}</div>
+            ${p.description ? `<p style="margin:0;font-size:0.9rem;">${escapeHtml(p.description)}</p>` : ""}
+            <ul class="slots-list">${slotsHtml}</ul>
+            ${tagsHtml ? `<div class="card-tags">${tagsHtml}</div>` : ""}
+            ${photosHtml}
+            <div class="reactions-row">
+              <button type="button" class="btn-sm reaction-btn ${heartActive}" onclick="toggleReaction(${p.id}, 'heart')">
+                ❤️ ${Number(p.reactions?.heart || 0)}
+              </button>
+              <button type="button" class="btn-sm reaction-btn ${pinActive}" onclick="toggleReaction(${p.id}, 'crochet_hook')">
+                📌 ${Number(p.reactions?.crochet_hook || 0)}
+              </button>
+              <a class="btn btn-sm" href="${escapeHtml(p.share_url || `/palette/${p.share_slug}`)}">Share Link</a>
+              <a class="btn btn-sm" href="${escapeHtml(compareHref)}">Compare</a>
+            </div>
+            ${adminControlsHtml}
+          </article>
+        `;
+      }).join("");
     }
 
     async function loadGallery() {
-      const grid = document.getElementById("galleryGrid");
-      const q = (document.getElementById("gallerySearchInput").value || "").trim();
-      const sort = document.getElementById("gallerySortSelect").value || "newest";
-      const pinnedOnly = document.getElementById("pinnedOnlyCheckbox").checked;
-
       const params = new URLSearchParams();
+      const q = document.getElementById("searchInput").value.trim();
+      const sort = document.getElementById("sortSelect").value;
+      const pinnedOnly = document.getElementById("pinnedOnlyCb").checked;
       if (q) params.set("q", q);
       if (sort) params.set("sort", sort);
       if (pinnedOnly) params.set("pinned_only", "true");
-      for (const t of activeFilterTags) {
-        params.append("tag", t);
-      }
+      for (const t of activeTags) params.append("tag", t);
 
-      const res = await fetch(`${PROXY_BASE}/api/palettes/gallery?${params.toString()}`, {
-        credentials: "include",
-      });
+      const res = await fetch(`/api/palettes/gallery?${params.toString()}`);
       if (!res.ok) {
-        grid.innerHTML = `<p style="color: var(--danger-text);">Could not load gallery palettes.</p>`;
+        setGalleryStatus("Could not load gallery palettes.", "error");
         return;
       }
-
       const data = await res.json();
-      const palettes = Array.isArray(data) ? data : (data.palettes || []);
-
-      if (tierState.isAdmin) {
-        renderModerationQueue(palettes, PROXY_BASE, loadGallery);
-      } else {
-        const queueEl = document.getElementById("modQueueSection");
-        if (queueEl) queueEl.hidden = true;
-      }
-
-      grid.innerHTML = "";
-
-      if (!palettes.length) {
-        grid.innerHTML = `<p style="color: var(--muted);">No palettes match your current filters.</p>`;
-        return;
-      }
-
-      for (const p of palettes) {
-        mountPaletteCard(grid, p);
-      }
+      palettesCache = Array.isArray(data.palettes) ? data.palettes : [];
+      renderGallery(palettesCache);
     }
 
-    document.getElementById("modQueueRefreshBtn")?.addEventListener("click", () => loadGallery());
-    document.getElementById("gallerySearchInput").addEventListener("input", () => loadGallery());
-    document.getElementById("gallerySortSelect").addEventListener("change", () => loadGallery());
-    document.getElementById("pinnedOnlyCheckbox").addEventListener("change", () => loadGallery());
+    document.getElementById("renamePaletteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const paletteId = Number(document.getElementById("renamePaletteId").value);
+      const title = document.getElementById("renamePaletteInput").value.trim();
+      const msgEl = document.getElementById("renamePaletteMsg");
+      if (!title) return;
+      try {
+        await patchPaletteModeration(paletteId, { title });
+        document.getElementById("renamePaletteDialog").close();
+        setGalleryStatus(`Updated title to "${title}".`, "ok");
+      } catch (err) {
+        msgEl.className = "status-msg error";
+        msgEl.textContent = err.message;
+      }
+    });
+
+    document.getElementById("cancelRenamePaletteBtn").addEventListener("click", () => {
+      document.getElementById("renamePaletteDialog").close();
+    });
+
+    document.getElementById("applyFiltersBtn").addEventListener("click", loadGallery);
     document.getElementById("clearFiltersBtn").addEventListener("click", () => {
-      document.getElementById("gallerySearchInput").value = "";
-      document.getElementById("gallerySortSelect").value = "newest";
-      document.getElementById("pinnedOnlyCheckbox").checked = false;
-      activeFilterTags.clear();
-      document.querySelectorAll(".filter-chip.active").forEach((el) => el.classList.remove("active"));
+      document.getElementById("searchInput").value = "";
+      document.getElementById("sortSelect").value = "newest";
+      document.getElementById("pinnedOnlyCb").checked = false;
+      activeTags.clear();
+      document.querySelectorAll(".tag-chip.active").forEach((el) => el.classList.remove("active"));
+      setGalleryStatus("");
       loadGallery();
     });
 
-    (async function init() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(COMPARE_STORAGE_KEY) || "[]");
-        if (Array.isArray(saved) && saved.length) {
-          document.getElementById("compareColorsLink").href = `/compare?ids=${saved.join(",")}`;
-        }
-      } catch {
-        // Ignore
+    function formatAuditChanges(changes) {
+      if (!changes || typeof changes !== "object") return "No field diff recorded.";
+      const parts = [];
+      for (const [field, diff] of Object.entries(changes)) {
+        const fromVal = diff && "from" in diff ? JSON.stringify(diff.from) : "null";
+        const toVal = diff && "to" in diff ? JSON.stringify(diff.to) : "null";
+        parts.push(`<strong>${esc(field)}</strong>: <code>${esc(fromVal)}</code> → <code>${esc(toVal)}</code>`);
       }
-      await syncTier();
-      await loadFilterTags();
+      return parts.length ? parts.join("<br />") : "No field diff recorded.";
+    }
+
+    window.openPaletteAuditLog = async function (paletteId, paletteTitle = "") {
+      const dialog = document.getElementById("auditLogDialog");
+      const titleEl = document.getElementById("auditLogTitle");
+      const metaEl = document.getElementById("auditLogMeta");
+      const bodyEl = document.getElementById("auditLogBody");
+      if (!dialog) return;
+
+      titleEl.textContent = paletteTitle ? `Audit Log — ${paletteTitle}` : `Audit Log #${paletteId}`;
+      metaEl.textContent = "Fetching admin moderation history...";
+      bodyEl.innerHTML = `<div class="muted">Loading...</div>`;
+      dialog.showModal();
+
+      const res = await fetch(`/api/admin/palettes/${paletteId}/audit-log?limit=50`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        metaEl.textContent = "";
+        bodyEl.innerHTML = `<div style="color:#8f1d1d;font-weight:600;">${esc(data.detail || `Failed to load audit log (HTTP ${res.status}).`)}</div>`;
+        return;
+      }
+
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      metaEl.textContent = `Slug: ${data.share_slug || ""} · ${entries.length} entr${entries.length === 1 ? "y" : "ies"}`;
+
+      if (!entries.length) {
+        bodyEl.innerHTML = `<div class="muted">No moderation edits recorded yet.</div>`;
+        return;
+      }
+
+      bodyEl.innerHTML = entries.map((entry) => {
+        const when = entry.created_at ? new Date(entry.created_at).toLocaleString() : "Unknown time";
+        return `
+          <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface-subtle,#f0eee9);">
+            <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.82rem;color:var(--muted);">
+              <strong>${esc(entry.actor_email)}</strong>
+              <span>${esc(when)}</span>
+            </div>
+            <div style="margin-top:6px;font-size:0.88rem;line-height:1.45;">${formatAuditChanges(entry.changes)}</div>
+            ${entry.reason ? `<div style="margin-top:4px;font-size:0.82rem;color:var(--muted);">Reason: ${esc(entry.reason)}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+    };
+
+    document.getElementById("closeAuditLogBtn")?.addEventListener("click", () => {
+      document.getElementById("auditLogDialog")?.close();
+    });
+
+    (async function init() {
+      await refreshTier();
+      await loadTags();
       await loadGallery();
     })();
   </script>

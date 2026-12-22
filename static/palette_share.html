@@ -8,10 +8,15 @@
     :root {
       --bg: #f6f3ee;
       --surface: #ffffff;
+      --surface-subtle: #f0ebe3;
       --ink: #22201e;
       --muted: #666059;
       --border: #dfd8cd;
       --accent: #3d5a4c;
+      --accent-hover: #2f463b;
+      --warn-bg: #fdf4e4;
+      --warn-border: #e3bc78;
+      --warn-text: #7a4b00;
       --radius: 12px;
       --shadow: 0 4px 18px rgba(34, 32, 30, 0.06);
     }
@@ -62,7 +67,59 @@
       text-decoration: none;
       font-weight: 600;
       font-size: 0.88rem;
+      border: 1px solid var(--accent);
+      cursor: pointer;
     }
+    .btn:hover { background: var(--accent-hover); }
+    button {
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button:hover { background: var(--surface-subtle); }
+    button.btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.btn-primary:hover { background: var(--accent-hover); }
+    input[type="text"] {
+      font-family: inherit;
+      font-size: 0.92rem;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid var(--warn-border);
+    }
+    .muted { color: var(--muted); }
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      max-width: 440px;
+      width: calc(100% - 32px);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
   </style>
 </head>
 <body>
@@ -70,33 +127,249 @@
     <div class="card" id="shareCard">
       <div class="content">Loading shared palette...</div>
     </div>
+
+    <section id="adminShareModerationCard" class="card content" style="display: none; margin-top: 16px;">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+        <strong>Admin Moderation</strong>
+        <div id="shareAdminBadges" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">
+        <button type="button" id="shareEditTitleBtn">Edit Title</button>
+        <button type="button" id="shareToggleHiddenBtn">Hide Palette</button>
+        <button type="button" id="shareToggleAnonBtn">Hide Shared By</button>
+        <button type="button" id="shareAuditLogBtn">Audit Log</button>
+      </div>
+      <div id="shareAdminOwnerEmail" class="muted" style="margin-top: 8px; font-size: 0.85rem;"></div>
+      <div id="shareAdminStatus" style="margin-top: 8px; font-size: 0.88rem;"></div>
+    </section>
   </div>
+
+  <dialog id="shareRenameDialog">
+    <h3 style="margin-top: 0;">Edit Palette Title</h3>
+    <form id="shareRenameForm">
+      <input type="text" id="shareRenameInput" required maxlength="140" style="width: 100%;" />
+      <div id="shareRenameMsg" style="margin-top: 8px; font-size: 0.86rem;"></div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;">
+        <button type="button" id="shareCancelRenameBtn">Cancel</button>
+        <button type="submit" class="btn-primary">Save Title</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="auditLogDialog" style="max-width: 560px; width: calc(100% - 32px);">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+      <h3 id="auditLogTitle" style="margin: 0;">Moderation Audit Log</h3>
+      <button type="button" id="closeAuditLogBtn">Close</button>
+    </div>
+    <div id="auditLogMeta" class="muted" style="margin-top: 4px; font-size: 0.84rem;"></div>
+    <div id="auditLogBody" style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto;">
+      Loading...
+    </div>
+  </dialog>
+
   <script>
     const slug = window.location.pathname.split("/").filter(Boolean).pop();
+    let currentPalette = null;
+    let isAdmin = false;
+
     function esc(v) {
-      return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
-    (async () => {
-      const card = document.getElementById("shareCard");
-      const res = await fetch(`/api/palettes/share/${encodeURIComponent(slug)}`);
-      if (!res.ok) {
-        card.innerHTML = `<div class="content"><h2>Palette not found</h2><a class="btn" href="/">Back to Yarn Studio</a></div>`;
-        return;
+
+    async function fetchAuthTier() {
+      try {
+        const res = await fetch("/api/auth/tier");
+        if (!res.ok) return false;
+        const data = await res.json();
+        return Boolean(data.is_admin);
+      } catch {
+        return false;
       }
-      const p = await res.json();
+    }
+
+    function renderPalette(p) {
+      const card = document.getElementById("shareCard");
       const items = p.items || [];
-      const swatches = items.map((i) => `<div class="swatch" style="background:${esc(i.hex_color || "#888")}">${esc(i.hex_color || "")}</div>`).join("");
-      const list = items.map((i) => `<li><strong>${esc(i.brand)}</strong> — ${esc(i.brand_color_name)} (${esc(i.hex_color || "")})</li>`).join("");
+      const swatches = items
+        .map((i) => `<div class="swatch" style="background:${esc(i.hex_color || "#888")}">${esc(i.hex_color || "")}</div>`)
+        .join("");
+      const list = items
+        .map((i) => `<li><strong>${esc(i.brand)}</strong> — ${esc(i.brand_color_name)} (${esc(i.hex_color || "")})</li>`)
+        .join("");
+      const authorText = p.is_anonymous
+        ? (isAdmin ? "Shared by: Anonymous (hidden from members)" : "Shared anonymously")
+        : `Shared by ${p.creator_display_name || "Creator"}`;
+
+      document.title = `${p.title || "Shared Yarn Palette"} — YarnAPI`;
       card.innerHTML = `
         <div class="swatches">${swatches}</div>
         <div class="content">
           <h1 style="margin:0 0 6px;">${esc(p.title)}</h1>
-          <div style="color:var(--muted);font-size:0.88rem;margin-bottom:12px;">Shared by ${esc(p.creator_display_name || "Creator")}</div>
+          <div style="color:var(--muted);font-size:0.88rem;margin-bottom:12px;">${esc(authorText)}</div>
           ${p.description ? `<p>${esc(p.description)}</p>` : ""}
           <ul>${list}</ul>
           <a class="btn" href="/">Explore in Yarn Studio</a>
         </div>
       `;
+    }
+
+    function renderAdminShareControls() {
+      const panel = document.getElementById("adminShareModerationCard");
+      if (!panel) return;
+      if (!isAdmin || !currentPalette) {
+        panel.style.display = "none";
+        return;
+      }
+
+      panel.style.display = "block";
+      const isHidden = Boolean(currentPalette.is_hidden);
+      const isAnon = Boolean(currentPalette.is_anonymous);
+
+      document.getElementById("shareToggleHiddenBtn").textContent =
+        isHidden ? "Unhide Palette" : "Hide Palette";
+      document.getElementById("shareToggleAnonBtn").textContent =
+        isAnon ? "Restore Shared By" : "Hide Shared By";
+
+      const badges = [];
+      if (isHidden) badges.push(`<span class="pill">Hidden</span>`);
+      if (isAnon) badges.push(`<span class="pill">Shared by Hidden</span>`);
+      document.getElementById("shareAdminBadges").innerHTML = badges.join("");
+
+      const ownerEl = document.getElementById("shareAdminOwnerEmail");
+      ownerEl.textContent = currentPalette.creator_email
+        ? `Owner email (admin only): ${currentPalette.creator_email}`
+        : "";
+    }
+
+    async function patchShareModeration(payload) {
+      if (!currentPalette?.id) return null;
+      const statusEl = document.getElementById("shareAdminStatus");
+      const res = await fetch(`/api/admin/palettes/${currentPalette.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (statusEl) statusEl.textContent = data.detail || "Moderation update failed.";
+        return null;
+      }
+      currentPalette = data;
+      renderPalette(currentPalette);
+      renderAdminShareControls();
+      if (statusEl) statusEl.textContent = "Saved.";
+      return data;
+    }
+
+    const renameDialog = document.getElementById("shareRenameDialog");
+    const renameForm = document.getElementById("shareRenameForm");
+    const renameInput = document.getElementById("shareRenameInput");
+
+    document.getElementById("shareEditTitleBtn")?.addEventListener("click", () => {
+      if (!currentPalette) return;
+      renameInput.value = currentPalette.title || "";
+      document.getElementById("shareRenameMsg").textContent = "";
+      renameDialog.showModal();
+    });
+
+    document.getElementById("shareCancelRenameBtn")?.addEventListener("click", () => {
+      renameDialog.close();
+    });
+
+    renameForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = renameInput.value.trim();
+      if (!title) return;
+      const updated = await patchShareModeration({ title });
+      if (updated) renameDialog.close();
+    });
+
+    document.getElementById("shareToggleHiddenBtn")?.addEventListener("click", () => {
+      patchShareModeration({ is_hidden: !Boolean(currentPalette?.is_hidden) });
+    });
+
+    document.getElementById("shareToggleAnonBtn")?.addEventListener("click", () => {
+      patchShareModeration({ is_anonymous: !Boolean(currentPalette?.is_anonymous) });
+    });
+
+    function formatAuditChanges(changes) {
+      if (!changes || typeof changes !== "object") return "No field diff recorded.";
+      const parts = [];
+      for (const [field, diff] of Object.entries(changes)) {
+        const fromVal = diff && "from" in diff ? JSON.stringify(diff.from) : "null";
+        const toVal = diff && "to" in diff ? JSON.stringify(diff.to) : "null";
+        parts.push(`<strong>${esc(field)}</strong>: <code>${esc(fromVal)}</code> → <code>${esc(toVal)}</code>`);
+      }
+      return parts.length ? parts.join("<br />") : "No field diff recorded.";
+    }
+
+    window.openPaletteAuditLog = async function (paletteId, paletteTitle = "") {
+      const dialog = document.getElementById("auditLogDialog");
+      const titleEl = document.getElementById("auditLogTitle");
+      const metaEl = document.getElementById("auditLogMeta");
+      const bodyEl = document.getElementById("auditLogBody");
+      if (!dialog) return;
+
+      titleEl.textContent = paletteTitle ? `Audit Log — ${paletteTitle}` : `Audit Log #${paletteId}`;
+      metaEl.textContent = "Fetching admin moderation history...";
+      bodyEl.innerHTML = `<div class="muted">Loading...</div>`;
+      dialog.showModal();
+
+      const res = await fetch(`/api/admin/palettes/${paletteId}/audit-log?limit=50`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        metaEl.textContent = "";
+        bodyEl.innerHTML = `<div style="color:#8f1d1d;font-weight:600;">${esc(data.detail || `Failed to load audit log (HTTP ${res.status}).`)}</div>`;
+        return;
+      }
+
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      metaEl.textContent = `Slug: ${data.share_slug || ""} · ${entries.length} entr${entries.length === 1 ? "y" : "ies"}`;
+
+      if (!entries.length) {
+        bodyEl.innerHTML = `<div class="muted">No moderation edits recorded yet.</div>`;
+        return;
+      }
+
+      bodyEl.innerHTML = entries.map((entry) => {
+        const when = entry.created_at ? new Date(entry.created_at).toLocaleString() : "Unknown time";
+        return `
+          <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface-subtle,#f0eee9);">
+            <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.82rem;color:var(--muted);">
+              <strong>${esc(entry.actor_email)}</strong>
+              <span>${esc(when)}</span>
+            </div>
+            <div style="margin-top:6px;font-size:0.88rem;line-height:1.45;">${formatAuditChanges(entry.changes)}</div>
+            ${entry.reason ? `<div style="margin-top:4px;font-size:0.82rem;color:var(--muted);">Reason: ${esc(entry.reason)}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+    };
+
+    document.getElementById("shareAuditLogBtn")?.addEventListener("click", () => {
+      if (!currentPalette) return;
+      openPaletteAuditLog(currentPalette.id, currentPalette.title || "");
+    });
+
+    document.getElementById("closeAuditLogBtn")?.addEventListener("click", () => {
+      document.getElementById("auditLogDialog")?.close();
+    });
+
+    (async () => {
+      const card = document.getElementById("shareCard");
+      isAdmin = await fetchAuthTier();
+      const res = await fetch(`/api/palettes/share/${encodeURIComponent(slug)}`);
+      if (!res.ok) {
+        card.innerHTML = `<div class="content"><h2>Palette not found</h2><a class="btn" href="/">Back to Yarn Studio</a></div>`;
+        return;
+      }
+      currentPalette = await res.json();
+      renderPalette(currentPalette);
+      renderAdminShareControls();
     })();
   </script>
 </body>
