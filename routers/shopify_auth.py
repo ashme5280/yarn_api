@@ -695,42 +695,42 @@ async def proxy_search_yarns(
         scored.sort(key=lambda item: item[1].id)
 
     total = len(scored)
-        if is_member:
-            start = offset
-            end = (offset + limit) if limit is not None else None
-            page = scored[start:end]
-            effective_limit = limit if limit is not None else total
-            has_more = (end < total) if end is not None else False
-        else:
-            max_results = FREE_TIER_RESULT_LIMIT
-            effective_limit = min(limit, max_results) if limit is not None else max_results
-            page = scored[offset : offset + effective_limit]
-            has_more = (offset + effective_limit) < total
+    if is_member:
+        start = offset
+        end = (offset + limit) if limit is not None else None
+        page = scored[start:end]
+        effective_limit = limit if limit is not None else total
+        has_more = (end < total) if end is not None else False
+    else:
+        max_results = FREE_TIER_RESULT_LIMIT
+        effective_limit = min(limit, max_results) if limit is not None else max_results
+        page = scored[offset : offset + effective_limit]
+        has_more = (offset + effective_limit) < total
 
-        results = []
-        for de, colorway, yarn_line, brand_row, weight_row, cf_row in page:
-            item = {
-                "id": colorway.id,
-                "sku": colorway.sku,
-                "brand": brand_row.name,
-                "product_name": yarn_line.product_name,
-                "color_name": colorway.brand_color_name,
-                "color_code": colorway.brand_color_code,
-                "hex": colorway.hex_color,
-                "color_family": cf_row.name if cf_row else None,
-                "weight_number": weight_row.weight_number if weight_row else None,
-                "weight_name": weight_row.name if weight_row else None,
-                "delta_e": de,
-            }
-            if is_member:
-                item.update(
-                    {
-                        "lab_l": colorway.lab_l,
-                        "lab_a": colorway.lab_a,
-                        "lab_b": colorway.lab_b,
-                    }
-                )
-            results.append(item)
+    results = []
+    for de, colorway, yarn_line, brand_row, weight_row, cf_row in page:
+        item = {
+            "id": colorway.id,
+            "sku": colorway.sku,
+            "brand": brand_row.name,
+            "product_name": yarn_line.product_name,
+            "color_name": colorway.brand_color_name,
+            "color_code": colorway.brand_color_code,
+            "hex": colorway.hex_color,
+            "color_family": cf_row.name if cf_row else None,
+            "weight_number": weight_row.weight_number if weight_row else None,
+            "weight_name": weight_row.name if weight_row else None,
+            "delta_e": de,
+        }
+        if is_member:
+            item.update(
+                {
+                    "lab_l": colorway.lab_l,
+                    "lab_a": colorway.lab_a,
+                    "lab_b": colorway.lab_b,
+                }
+            )
+        results.append(item)
 
     return {
         "tier": tier,
