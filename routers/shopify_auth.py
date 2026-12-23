@@ -25,14 +25,16 @@ from fastapi import (
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import exists, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from deps import delta_e_76, get_db, require_admin, verify_shopify_app_proxy
 from import_yarns import (
     Brand,
     ColorFamily,
     ColorTag,
+    Currency,
     FiberContent,
+    ToolSize,
     YarnColorway,
     YarnColorwayTag,
     YarnLine,
@@ -67,8 +69,8 @@ from routers.public import AIPaletteRequest, generate_ai_yarn_palette
 router = APIRouter(prefix="/api/admin/shopify", tags=["admin-shopify"])
 membership_router = APIRouter(tags=["membership"])
 oauth_router = APIRouter(tags=["shopify-oauth"])
-FREE_TIER_RESULT_LIMIT = 5
-MEMBER_TIER_RESULT_LIMIT = 50
+FREE_TIER_RESULT_LIMIT = 25
+MEMBER_TIER_RESULT_LIMIT = None # None = no limit, can see all results
 proxy_router = APIRouter(prefix="/proxy/yarn", tags=["shopify-proxy"])
 
 SHOPIFY_SHOP_RAW = os.environ.get("SHOPIFY_SHOP", "").strip()
@@ -562,7 +564,7 @@ async def proxy_search_yarns(
     brand_color_name: str | None = None,
     undertone: str | None = None,
     hex: str | None = None,
-    limit: int = Query(default=25, ge=1, le=50),
+    limit: int | None = Query(default=None, ge=1),
     offset: int = Query(default=0, ge=0),
     proxy_ctx: dict = Depends(verify_shopify_app_proxy),
     db: Session = Depends(get_db),
@@ -693,33 +695,42 @@ async def proxy_search_yarns(
         scored.sort(key=lambda item: item[1].id)
 
     total = len(scored)
-    page = scored[offset : offset + effective_limit]
-    has_more = (offset + effective_limit) < total
-
-    results = []
-    for de, colorway, yarn_line, brand_row, weight_row, cf_row in page:
-        item = {
-            "id": colorway.id,
-            "sku": colorway.sku,
-            "brand": brand_row.name,
-            "product_name": yarn_line.product_name,
-            "color_name": colorway.brand_color_name,
-            "color_code": colorway.brand_color_code,
-            "hex": colorway.hex_color,
-            "color_family": cf_row.name if cf_row else None,
-            "weight_number": weight_row.weight_number if weight_row else None,
-            "weight_name": weight_row.name if weight_row else None,
-            "delta_e": de,
-        }
         if is_member:
-            item.update(
-                {
-                    "lab_l": colorway.lab_l,
-                    "lab_a": colorway.lab_a,
-                    "lab_b": colorway.lab_b,
-                }
-            )
-        results.append(item)
+            start = offset
+            end = (offset + limit) if limit is not None else None
+            page = scored[start:end]
+            effective_limit = limit if limit is not None else total
+            has_more = (end < total) if end is not None else False
+        else:
+            max_results = FREE_TIER_RESULT_LIMIT
+            effective_limit = min(limit, max_results) if limit is not None else max_results
+            page = scored[offset : offset + effective_limit]
+            has_more = (offset + effective_limit) < total
+
+        results = []
+        for de, colorway, yarn_line, brand_row, weight_row, cf_row in page:
+            item = {
+                "id": colorway.id,
+                "sku": colorway.sku,
+                "brand": brand_row.name,
+                "product_name": yarn_line.product_name,
+                "color_name": colorway.brand_color_name,
+                "color_code": colorway.brand_color_code,
+                "hex": colorway.hex_color,
+                "color_family": cf_row.name if cf_row else None,
+                "weight_number": weight_row.weight_number if weight_row else None,
+                "weight_name": weight_row.name if weight_row else None,
+                "delta_e": de,
+            }
+            if is_member:
+                item.update(
+                    {
+                        "lab_l": colorway.lab_l,
+                        "lab_a": colorway.lab_a,
+                        "lab_b": colorway.lab_b,
+                    }
+                )
+            results.append(item)
 
     return {
         "tier": tier,
@@ -849,33 +860,80 @@ async def proxy_compare_yarns(
     if not parsed_ids:
         return {"tier": "member" if is_member else "free", "items": [], "matrix": {}}
 
+    us_hook = aliased(ToolSize)
+    uk_hook = aliased(ToolSize)
+    us_needle = aliased(ToolSize)
+    uk_needle = aliased(ToolSize)
+
     stmt = (
-        select(YarnColorway, YarnLine, Brand, YarnWeight)
+        select(
+            YarnColorway,
+            YarnLine,
+            Brand.name.label("brand_name"),
+            YarnWeight.weight_number,
+            YarnWeight.name.label("weight_name"),
+            Currency.code.label("currency_code"),
+            ColorFamily.name.label("color_family_name"),
+            us_hook.label.label("us_crochet_hook"),
+            uk_hook.label.label("uk_crochet_hook"),
+            us_needle.label.label("us_knitting_needle"),
+            uk_needle.label.label("uk_knitting_needle"),
+        )
         .join(YarnLine, YarnColorway.yarn_line_id == YarnLine.id)
         .join(Brand, YarnLine.brand_id == Brand.id)
         .outerjoin(YarnWeight, YarnLine.yarn_weight_id == YarnWeight.id)
+        .outerjoin(Currency, YarnLine.currency_id == Currency.id)
+        .outerjoin(ColorFamily, YarnColorway.color_family_id == ColorFamily.id)
+        .outerjoin(us_hook, YarnLine.us_crochet_hook_id == us_hook.id)
+        .outerjoin(uk_hook, YarnLine.uk_crochet_hook_id == uk_hook.id)
+        .outerjoin(us_needle, YarnLine.us_knitting_needle_id == us_needle.id)
+        .outerjoin(uk_needle, YarnLine.uk_knitting_needle_id == uk_needle.id)
         .where(
             YarnColorway.id.in_(parsed_ids),
             YarnColorway.is_hidden.is_(False),
         )
     )
 
-    rows_by_id = {cw.id: (cw, line, brand, weight) for cw, line, brand, weight in db.execute(stmt).all()}
+    rows_by_id = {row[0].id: row for row in db.execute(stmt).all()}
     ordered = [rows_by_id[cid] for cid in parsed_ids if cid in rows_by_id]
 
     items = []
-    for cw, line, brand, weight in ordered:
+    for (
+        cw,
+        line,
+        brand_name,
+        weight_number,
+        weight_name,
+        currency_code,
+        color_family_name,
+        us_crochet_hook,
+        uk_crochet_hook,
+        us_knitting_needle,
+        uk_knitting_needle,
+    ) in ordered:
         entry = {
             "id": cw.id,
             "sku": cw.sku,
             "brand_color_name": cw.brand_color_name,
             "brand_color_code": cw.brand_color_code,
-            "hex_color": cw.hex_color if is_member else None,
+            "color_family": color_family_name,
+            "hex_color": cw.hex_color,
             "yarn_line": {
-                "brand": brand.name,
+                "brand": brand_name,
                 "product_name": line.product_name,
-                "weight_number": weight.weight_number if weight else None,
-                "weight_name": weight.name if weight else None,
+                "currency": currency_code,
+                "msrp": float(line.msrp) if line.msrp is not None else None,
+                "weight_number": weight_number,
+                "weight_name": weight_name,
+                "us_crochet_hook": us_crochet_hook,
+                "uk_crochet_hook": uk_crochet_hook,
+                "us_knitting_needle": us_knitting_needle,
+                "uk_knitting_needle": uk_knitting_needle,
+                "care_instructions": line.care_instructions,
+                "net_weight_amount": line.net_weight_amount,
+                "net_weight_unit": line.net_weight_unit,
+                "yards_length": line.yards_length,
+                "meters_length": line.meters_length,
             },
         }
         if is_member:
@@ -884,10 +942,12 @@ async def proxy_compare_yarns(
 
     matrix: dict[str, dict[str, float | None]] = {}
     if is_member:
-        for a, _, _, _ in ordered:
+        for a_row in ordered:
+            a = a_row[0]
             a_key = str(a.id)
             matrix[a_key] = {}
-            for b, _, _, _ in ordered:
+            for b_row in ordered:
+                b = b_row[0]
                 b_key = str(b.id)
                 if a.id == b.id:
                     matrix[a_key][b_key] = 0.0
@@ -913,20 +973,21 @@ async def proxy_list_gallery_palettes(
     db: Session = Depends(get_db),
 ):
     customer_id = str(proxy_ctx.get("logged_in_customer_id") or "").strip()
-    if not customer_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="The Knotty Club membership is required to view the community gallery.",
-        )
+    customer_email: str | None = None
+    is_member = False
 
-    customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
-    if not is_member:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="The Knotty Club membership is required to view the community gallery.",
-        )
+    if customer_id:
+        customer_email, is_member, _ = await check_customer_membership_by_id(customer_id)
 
-    viewer_email = (customer_email or "").strip().lower() or f"shopify-{customer_id}@member.local"
+    # Non-members can still pin/filter via a scoped key without exposing member emails
+    shop = str(proxy_ctx.get("shop") or "guest").strip().lower()
+    if customer_email:
+        viewer_email = customer_email.strip().lower()
+    elif customer_id:
+        viewer_email = f"shopify-{customer_id}@member.local"
+    else:
+        viewer_email = f"guest-{shop}@proxy.local"
+
     stmt = select(SharedPalette).where(
         SharedPalette.is_public_gallery.is_(True),
         SharedPalette.is_hidden.is_(False),
@@ -973,7 +1034,12 @@ async def proxy_list_gallery_palettes(
             reverse=True,
         )
 
-    return {"count": len(serialized), "palettes": serialized}
+    return {
+        "tier": "member" if is_member else "free",
+        "can_create": is_member,
+        "count": len(serialized),
+        "palettes": serialized,
+    }
 
 
 @proxy_router.post("/api/palettes/{palette_id}/react")
