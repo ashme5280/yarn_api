@@ -32,7 +32,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, func, select, update
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, func, or_, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from deps import get_db, get_user_tier, require_member
@@ -1196,10 +1196,11 @@ def get_saved_palettes(
     tier: str = Depends(get_user_tier),
     x_handoff_token: str | None = Header(default=None, alias="X-Handoff-Token"),
     customer_id: str | None = Query(default=None),
+    scope: Literal["all", "mine"] = Query(default="all"),
     pinned: bool = Query(default=False),
     target_hex: str | None = Query(default=None),
 ):
-    """Returns palettes owned by the authenticated handoff email (or session member), with ETag/304."""
+    """Returns palettes for scope='all' (public gallery + owned) or scope='mine', with ETag/304."""
     secret = (
         os.environ.get("PALETTE_HANDOFF_SECRET")
         or os.environ.get("HANDOFF_SECRET")
@@ -1253,8 +1254,20 @@ def get_saved_palettes(
             )
 
     stmt = select(SharedPalette).where(SharedPalette.is_hidden.is_(False))
-    if creator_email:
+    if scope == "mine":
+        if not creator_email:
+            return {"count": 0, "items": [], "pinned_filter_applied": False}
         stmt = stmt.where(func.lower(SharedPalette.creator_email) == creator_email)
+    else:
+        if creator_email:
+            stmt = stmt.where(
+                or_(
+                    SharedPalette.is_public_gallery.is_(True),
+                    func.lower(SharedPalette.creator_email) == creator_email,
+                )
+            )
+        else:
+            stmt = stmt.where(SharedPalette.is_public_gallery.is_(True))
     stmt = stmt.order_by(SharedPalette.created_at.desc(), SharedPalette.id.desc())
 
     palettes = db.scalars(stmt).all()
@@ -1269,7 +1282,11 @@ def get_saved_palettes(
     etag = _compute_saved_etag(
         palettes,
         items_by_palette,
-        {"pinned": pinned, "target_hex": (target_hex or "").strip().lower()},
+        {
+            "scope": scope,
+            "pinned": pinned,
+            "target_hex": (target_hex or "").strip().lower(),
+        },
     )
 
     if etag.removeprefix("W/").strip('"') in _parse_if_none_match(
