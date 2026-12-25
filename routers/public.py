@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from deps import (
@@ -719,6 +719,7 @@ def get_lookups(
 @router.get("/yarns/search")
 def search_yarns(
     request: Request,
+    q: str | None = None,
     brand: str | None = None,
     weight: str | None = None,
     fiber: str | None = None,
@@ -834,6 +835,19 @@ def search_yarns(
                     YarnColorwayTag.colorway_id == YarnColorway.id,
                     func.lower(ColorTag.name) == tag.strip().lower(),
                 )
+            )
+        )
+
+    if q and q.strip():
+        needle = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                YarnColorway.brand_color_name.ilike(needle),
+                YarnColorway.brand_color_code.ilike(needle),
+                YarnColorway.brand_color_desc.ilike(needle),
+                YarnColorway.sku.ilike(needle),
+                Brand.name.ilike(needle),
+                YarnLine.product_name.ilike(needle),
             )
         )
 
