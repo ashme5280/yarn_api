@@ -1,9 +1,10 @@
+import os
 import base64
-import binascii
 import hashlib
 import hmac
 import json
 import time
+import uuid
 from typing import Any
 
 
@@ -12,23 +13,30 @@ def _b64url_encode(raw: bytes) -> str:
 
 
 def _b64url_decode(token: str) -> bytes:
-    if not token or not isinstance(token, str):
-        raise ValueError("Invalid base64url segment")
     padding = "=" * (-len(token) % 4)
-    try:
-        return base64.urlsafe_b64decode(token.encode("ascii") + padding.encode("ascii"))
-    except (UnicodeEncodeError, binascii.Error, ValueError) as exc:
-        raise ValueError("Malformed base64url segment") from exc
+    return base64.urlsafe_b64decode((token + padding).encode("ascii"))
 
 
-def sign_handoff_token(payload: dict[str, Any], secret: str, ttl_seconds: int = 300) -> str:
+def sign_handoff_token(
+    payload: dict[str, Any],
+    secret: str,
+    ttl_seconds: int = 300,
+    *,
+    audience: str = "pattern_generator",
+    scope: str = "palette_import",
+) -> str:
     if not secret:
         raise ValueError("Handoff secret must be non-empty")
-    if ttl_seconds <= 0:
-        raise ValueError("ttl_seconds must be positive")
 
     now = int(time.time())
-    claims = {**payload, "iat": now, "exp": now + ttl_seconds}
+    claims: dict[str, Any] = {
+        **payload,
+        "jti": payload.get("jti") or uuid.uuid4().hex,
+        "aud": audience,
+        "scope": scope,
+        "iat": now,
+        "exp": now + ttl_seconds,
+    }
     body = _b64url_encode(
         json.dumps(claims, separators=(",", ":"), sort_keys=True).encode("utf-8")
     )
@@ -40,43 +48,79 @@ def verify_handoff_token(
     token: str,
     secret: str,
     *,
-    leeway_seconds: int = 10,
-    expected_source: str | None = None,
+    expected_audience: str | None = None,
+    expected_scope: str | None = None,
+    clock_skew_seconds: int = 5,
 ) -> dict[str, Any]:
     if not secret:
         raise ValueError("Handoff secret must be non-empty")
-    if not isinstance(token, str) or "." not in token:
-        raise ValueError("Malformed handoff token")
 
-    body, sig_b64 = token.split(".", 1)
-    if not body or not sig_b64:
-        raise ValueError("Malformed handoff token")
+    try:
+        body, sig_b64 = token.split(".", 1)
+    except (AttributeError, ValueError) as exc:
+        raise ValueError("Malformed handoff token") from exc
 
-    expected_sig = hmac.new(
-        secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256
-    ).digest()
-    actual_sig = _b64url_decode(sig_b64)
+    expected_sig = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).digest()
+    try:
+        actual_sig = _b64url_decode(sig_b64)
+        raw_claims = _b64url_decode(body)
+        claims = json.loads(raw_claims.decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("Invalid handoff token encoding") from exc
+
+    if not isinstance(claims, dict):
+        raise ValueError("Invalid handoff claims")
+
     if not hmac.compare_digest(expected_sig, actual_sig):
         raise ValueError("Invalid handoff signature")
 
-    try:
-        raw_claims = json.loads(_b64url_decode(body).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Malformed handoff claims") from exc
-
-    if not isinstance(raw_claims, dict):
-        raise ValueError("Malformed handoff claims")
-
     now = int(time.time())
-    try:
-        exp = int(raw_claims.get("exp", 0))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Invalid exp claim") from exc
-
-    if exp + max(0, leeway_seconds) < now:
+    exp = int(claims.get("exp", 0))
+    if exp <= now - clock_skew_seconds:
         raise ValueError("Handoff token expired")
 
-    if expected_source is not None and raw_claims.get("source") != expected_source:
-        raise ValueError("Invalid handoff source")
+    if expected_audience is not None and claims.get("aud") != expected_audience:
+        raise ValueError("Invalid handoff audience")
 
-    return raw_claims
+    if expected_scope is not None and claims.get("scope") != expected_scope:
+        raise ValueError("Invalid handoff scope")
+
+    return claims
+
+if __name__ == "__main__":
+    import httpx
+
+    base_url = os.environ.get("YARN_API_BASE_URL", "http://localhost:8001").rstrip("/")
+    secret = os.environ["HANDOFF_SECRET"]
+    customer_id = os.environ["TEST_CUSTOMER_ID"]
+    customer_email = os.environ.get("TEST_CUSTOMER_EMAIL", "test@example.com")
+
+    token = sign_handoff_token(
+        payload={"sub": str(customer_id), "email": customer_email},
+        secret=secret,
+        ttl_seconds=60,
+        audience="yarn_api",
+        scope="palettes_read",
+    )
+
+    headers = {"X-Handoff-Token": token}
+    params = {
+        "customer_id": str(customer_id),
+        "pinned": "true",
+        "target_hex": "#c8a986",
+    }
+
+    with httpx.Client(timeout=10.0) as client:
+        r1 = client.get(f"{base_url}/api/palettes/saved", params=params, headers=headers)
+        print("First request:", r1.status_code, "ETag:", r1.headers.get("etag"))
+        data = r1.json()
+        print("Palette count:", len(data.get("items", [])))
+
+        etag = r1.headers.get("etag")
+        if etag:
+            r2 = client.get(
+                f"{base_url}/api/palettes/saved",
+                params=params,
+                headers={**headers, "If-None-Match": etag},
+            )
+            print("Conditional request:", r2.status_code)

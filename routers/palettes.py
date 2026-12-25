@@ -26,6 +26,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response as FastAPIResponse,
     UploadFile,
     status,
 )
@@ -35,6 +36,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Tex
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from deps import get_db, get_user_tier, require_member
+from handoff import verify_handoff_token
 from import_yarns import (
     Brand,
     YarnColorway,
@@ -175,9 +177,23 @@ def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def sign_handoff_token(payload: dict[str, Any], secret: str, ttl_seconds: int = 300) -> str:
+def sign_handoff_token(
+    payload: dict[str, Any],
+    secret: str,
+    ttl_seconds: int = 300,
+    *,
+    audience: str = "pattern_generator",
+    scope: str = "palette_import",
+) -> str:
     now = int(time.time())
-    claims = {**payload, "iat": now, "exp": now + ttl_seconds}
+    claims = {
+        **payload,
+        "jti": payload.get("jti") or uuid4().hex,
+        "aud": audience,
+        "scope": scope,
+        "iat": now,
+        "exp": now + ttl_seconds,
+    }
     body = _b64url_encode(
         json.dumps(claims, separators=(",", ":"), sort_keys=True).encode("utf-8")
     )
@@ -596,6 +612,40 @@ def _serialize_palettes(
             payload["creator_email"] = p.creator_email
         result.append(payload)
     return result
+
+
+def _compute_saved_etag(
+    palettes: list[SharedPalette],
+    items_by_palette: dict[int, list[dict]],
+    extra: dict[str, Any],
+) -> str:
+    manifest = {
+        "extra": extra,
+        "palettes": [
+            {
+                "id": p.id,
+                "title": p.title,
+                "description": p.description,
+                "is_public_gallery": bool(p.is_public_gallery),
+                "is_anonymous": bool(p.is_anonymous),
+                "is_hidden": bool(getattr(p, "is_hidden", False)),
+                "created_at": p.created_at.isoformat() if p.created_at else None,
+                "items": items_by_palette.get(p.id, []),
+            }
+            for p in palettes
+        ],
+    }
+    digest = hashlib.sha256(
+        json.dumps(manifest, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()[:16]
+    return f'W/"{digest}"'
+
+
+def _parse_if_none_match(header_val: str | None) -> set[str]:
+    if not header_val:
+        return set()
+    tokens = {part.strip() for part in header_val.split(",") if part.strip()}
+    return {t.removeprefix("W/").strip('"') for t in tokens}
 
 
 class AdminPaletteModerationRequest(BaseModel):
@@ -1138,6 +1188,104 @@ def list_gallery_palettes(
     return {"count": len(serialized), "palettes": serialized}
 
 
+@router.get("/api/palettes/saved")
+def get_saved_palettes(
+    request: Request,
+    response: FastAPIResponse,
+    db: Session = Depends(get_db),
+    tier: str = Depends(get_user_tier),
+    x_handoff_token: str | None = Header(default=None, alias="X-Handoff-Token"),
+    customer_id: str | None = Query(default=None),
+    pinned: bool = Query(default=False),
+    target_hex: str | None = Query(default=None),
+):
+    """Returns palettes owned by the authenticated handoff email (or session member), with ETag/304."""
+    secret = (
+        os.environ.get("PALETTE_HANDOFF_SECRET")
+        or os.environ.get("HANDOFF_SECRET")
+        or HANDOFF_SECRET
+    )
+
+    creator_email: str | None = None
+    is_admin = tier == "admin"
+
+    if x_handoff_token:
+        if not secret:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Palette handoff is not configured.",
+            )
+        try:
+            claims = verify_handoff_token(
+                x_handoff_token,
+                secret,
+                expected_audience="yarn_api",
+                expected_scope="palettes_read",
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=str(exc),
+            ) from exc
+
+        creator_email = (claims.get("email") or "").strip().lower()
+        if not creator_email:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Handoff token missing email claim.",
+            )
+        sub = str(claims.get("sub") or "").strip().lower()
+        if customer_id and sub and customer_id.strip().lower() != sub:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Customer mismatch.",
+            )
+        if claims.get("tier") == "admin":
+            is_admin = True
+    else:
+        if tier not in {"member", "admin"}:
+            raise HTTPException(status_code=403, detail="Member or Admin access required")
+        creator_email = _current_email(request)
+        if not creator_email and not is_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Verified member email required.",
+            )
+
+    stmt = select(SharedPalette).where(SharedPalette.is_hidden.is_(False))
+    if creator_email:
+        stmt = stmt.where(func.lower(SharedPalette.creator_email) == creator_email)
+    stmt = stmt.order_by(SharedPalette.created_at.desc(), SharedPalette.id.desc())
+
+    palettes = db.scalars(stmt).all()
+    serialized = _serialize_palettes(
+        db,
+        palettes,
+        viewer_email=creator_email,
+        viewer_is_admin=is_admin,
+    )
+
+    items_by_palette = {p["id"]: p.get("items", []) for p in serialized}
+    etag = _compute_saved_etag(
+        palettes,
+        items_by_palette,
+        {"pinned": pinned, "target_hex": (target_hex or "").strip().lower()},
+    )
+
+    if etag.removeprefix("W/").strip('"') in _parse_if_none_match(
+        request.headers.get("if-none-match")
+    ):
+        return FastAPIResponse(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
+
+    response.headers["ETag"] = etag
+    response.headers["Cache-Control"] = "private, max-age=0, must-revalidate"
+    return {
+        "count": len(serialized),
+        "items": serialized,
+        "pinned_filter_applied": False,
+    }
+
+
 @router.get("/api/palettes/{palette_id}/export")
 def export_palette(
     palette_id: int,
@@ -1214,7 +1362,12 @@ def create_handoff_url(
     tier: str = Depends(require_member),
 ):
     """Mints a short-lived HMAC-signed handoff URL to import a palette into Pattern_Generator."""
-    if not HANDOFF_SECRET:
+    secret = (
+        os.environ.get("PALETTE_HANDOFF_SECRET")
+        or os.environ.get("HANDOFF_SECRET")
+        or HANDOFF_SECRET
+    )
+    if not secret:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Palette handoff is not configured.",
@@ -1235,8 +1388,10 @@ def create_handoff_url(
             "nonce": secrets.token_urlsafe(12),
             "tier": tier,
         },
-        secret=HANDOFF_SECRET,
+        secret=secret,
         ttl_seconds=ttl,
+        audience="pattern_generator",
+        scope="palette_import",
     )
     return HandoffUrlResponse(
         import_url=f"{PATTERN_GEN_BASE_URL}/palettes/import?token={token}",
