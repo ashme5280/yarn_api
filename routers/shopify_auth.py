@@ -70,7 +70,8 @@ router = APIRouter(prefix="/api/admin/shopify", tags=["admin-shopify"])
 membership_router = APIRouter(tags=["membership"])
 oauth_router = APIRouter(tags=["shopify-oauth"])
 FREE_TIER_RESULT_LIMIT = 25
-MEMBER_TIER_RESULT_LIMIT = None # None = no limit, can see all results
+MEMBER_TIER_RESULT_LIMIT: int | None = None  # None = no limit, can see all results
+MAX_PROXY_LIMIT = 500
 proxy_router = APIRouter(prefix="/proxy/yarn", tags=["shopify-proxy"])
 
 SHOPIFY_SHOP_RAW = os.environ.get("SHOPIFY_SHOP", "").strip()
@@ -168,6 +169,15 @@ def _normalize_tags(raw_tags: Any) -> set[str]:
     if isinstance(raw_tags, str):
         return {t.strip().lower() for t in raw_tags.split(",") if t.strip()}
     return set()
+
+
+def _escape_like(value: str) -> str:
+    """Escapes SQL LIKE/ILIKE wildcard characters so user input is matched literally."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
 
 
 def _extract_email_from_id_token(id_token: str | None) -> str | None:
@@ -492,8 +502,11 @@ async def _resolve_proxy_member(proxy_ctx: dict) -> tuple[str | None, bool]:
     customer_id = proxy_ctx.get("logged_in_customer_id")
     if not customer_id:
         return None, False
-    email, is_member, _ = await check_customer_membership_by_id(customer_id)
-    return email, is_member
+    try:
+        email, is_member, _ = await check_customer_membership_by_id(str(customer_id))
+        return email, is_member
+    except HTTPException:
+        return None, False
 
 
 @proxy_router.get("/lookups")
@@ -564,15 +577,12 @@ async def proxy_search_yarns(
     brand_color_name: str | None = None,
     undertone: str | None = None,
     hex: str | None = None,
-    limit: int | None = Query(default=None, ge=1),
+    limit: int | None = Query(default=None, ge=1, le=MAX_PROXY_LIMIT),
     offset: int = Query(default=0, ge=0),
     proxy_ctx: dict = Depends(verify_shopify_app_proxy),
     db: Session = Depends(get_db),
 ):
     _, is_member = await _resolve_proxy_member(proxy_ctx)
-
-    max_results = MEMBER_TIER_RESULT_LIMIT if is_member else FREE_TIER_RESULT_LIMIT
-    effective_limit = min(limit, max_results)
     tier = "member" if is_member else "free"
 
     stmt = (
@@ -586,13 +596,13 @@ async def proxy_search_yarns(
 
     cleaned_q = q.strip()
     if cleaned_q:
-        pattern = f"%{cleaned_q}%"
+        pattern = f"%{_escape_like(cleaned_q)}%"
         stmt = stmt.where(
             or_(
-                func.lower(YarnColorway.brand_color_name).like(func.lower(pattern)),
-                func.lower(YarnColorway.sku).like(func.lower(pattern)),
-                func.lower(YarnLine.product_name).like(func.lower(pattern)),
-                func.lower(Brand.name).like(func.lower(pattern)),
+                func.lower(YarnColorway.brand_color_name).like(func.lower(pattern), escape="\\"),
+                func.lower(YarnColorway.sku).like(func.lower(pattern), escape="\\"),
+                func.lower(YarnLine.product_name).like(func.lower(pattern), escape="\\"),
+                func.lower(Brand.name).like(func.lower(pattern), escape="\\"),
             )
         )
 
@@ -604,7 +614,7 @@ async def proxy_search_yarns(
         if w_str.isdigit():
             stmt = stmt.where(YarnWeight.weight_number == int(w_str))
         else:
-            stmt = stmt.where(YarnWeight.name.ilike(f"%{w_str}%"))
+            stmt = stmt.where(YarnWeight.name.ilike(f"%{_escape_like(w_str)}%", escape="\\"))
 
     if fiber and fiber.strip():
         stmt = stmt.where(
@@ -613,14 +623,17 @@ async def proxy_search_yarns(
                 .join(FiberContent, FiberContent.id == YarnLineFiber.fiber_id)
                 .where(
                     YarnLineFiber.yarn_line_id == YarnLine.id,
-                    FiberContent.name.ilike(f"%{fiber.strip()}%"),
+                    FiberContent.name.ilike(f"%{_escape_like(fiber.strip())}%", escape="\\"),
                 )
             )
         )
 
     if brand_color_name and brand_color_name.strip():
         stmt = stmt.where(
-            YarnColorway.brand_color_name.ilike(f"%{brand_color_name.strip()}%")
+            YarnColorway.brand_color_name.ilike(
+                f"%{_escape_like(brand_color_name.strip())}%",
+                escape="\\",
+            )
         )
 
     if color_family and color_family.strip():
@@ -659,28 +672,36 @@ async def proxy_search_yarns(
                 (YarnColorway.lab_a * YarnColorway.lab_a + YarnColorway.lab_b * YarnColorway.lab_b) <= 225.0,
             )
 
-    target_lab: tuple[float | None, float | None, float | None] | None = None
+    target_lab: tuple[float, float, float] | None = None
     if hex and hex.strip():
-        lab = hex_to_lab(hex.strip())
-        if lab and lab[0] is not None:
-            target_lab = lab
+        try:
+            lab = hex_to_lab(hex.strip())
+        except Exception:
+            lab = None
+        if lab and len(lab) == 3 and all(v is not None for v in lab):
+            target_lab = (float(lab[0]), float(lab[1]), float(lab[2]))
 
     rows = db.execute(stmt).all()
 
     scored = []
     for colorway, yarn_line, brand_row, weight_row, cf_row in rows:
-        de = (
-            delta_e_76(
-                target_lab[0],
-                target_lab[1],
-                target_lab[2],
-                colorway.lab_l,
-                colorway.lab_a,
-                colorway.lab_b,
-            )
-            if target_lab is not None
-            else None
-        )
+        de: float | None = None
+        if target_lab is not None and None not in (
+            colorway.lab_l,
+            colorway.lab_a,
+            colorway.lab_b,
+        ):
+            try:
+                de = delta_e_76(
+                    target_lab[0],
+                    target_lab[1],
+                    target_lab[2],
+                    colorway.lab_l,
+                    colorway.lab_a,
+                    colorway.lab_b,
+                )
+            except TypeError:
+                de = None
         scored.append((de, colorway, yarn_line, brand_row, weight_row, cf_row))
 
     if target_lab is not None:
@@ -695,17 +716,20 @@ async def proxy_search_yarns(
         scored.sort(key=lambda item: item[1].id)
 
     total = len(scored)
+    start = offset
     if is_member:
-        start = offset
-        end = (offset + limit) if limit is not None else None
+        end = (start + limit) if limit is not None else None
         page = scored[start:end]
-        effective_limit = limit if limit is not None else total
+        effective_limit = limit if limit is not None else MAX_PROXY_LIMIT
         has_more = (end < total) if end is not None else False
     else:
-        max_results = FREE_TIER_RESULT_LIMIT
-        effective_limit = min(limit, max_results) if limit is not None else max_results
-        page = scored[offset : offset + effective_limit]
-        has_more = (offset + effective_limit) < total
+        effective_limit = (
+            min(limit, FREE_TIER_RESULT_LIMIT)
+            if limit is not None
+            else FREE_TIER_RESULT_LIMIT
+        )
+        page = scored[start : start + effective_limit]
+        has_more = (start + effective_limit) < total
 
     results = []
     for de, colorway, yarn_line, brand_row, weight_row, cf_row in page:
@@ -1001,8 +1025,8 @@ async def proxy_list_gallery_palettes(
         stmt = stmt.where(SharedPalette.id.in_(pinned_subq))
 
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
-        stmt = stmt.where(SharedPalette.title.ilike(pattern))
+        pattern = f"%{_escape_like(q.strip())}%"
+        stmt = stmt.where(SharedPalette.title.ilike(pattern, escape="\\"))
 
     if tag:
         cleaned_tags = [t.strip().lower() for t in tag if t and t.strip()]
